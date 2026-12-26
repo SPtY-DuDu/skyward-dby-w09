@@ -1,3 +1,6 @@
+#[path = "dby_touch.rs"]
+mod dby_touch;
+
 use anyhow::{anyhow, Context, Result};
 use evdev::raw_stream::RawDevice;
 use evdev::{AbsoluteAxisCode, EventSummary, InputEvent, KeyCode, PropType, SynchronizationCode};
@@ -71,6 +74,7 @@ fn slot_values(dev: &RawDevice, axis: AbsoluteAxisCode, slots: usize) -> io::Res
 /// The direct-touch panel: every finger it follows, each in a slot of its
 /// own (multitouch protocol B).
 struct Panel {
+    dby: Option<dby_touch::Frame>,
     dev: RawDevice,
     path: PathBuf,
     x_range: (i32, i32),
@@ -86,11 +90,15 @@ impl Panel {
         let mut x_range = None;
         let mut y_range = None;
         let mut slots = 1;
+        let mut has_slot = false;
         for (axis, info) in dev.get_absinfo().context("read touch axis ranges")? {
             match axis {
                 AbsoluteAxisCode::ABS_MT_POSITION_X => x_range = Some((info.minimum(), info.maximum())),
                 AbsoluteAxisCode::ABS_MT_POSITION_Y => y_range = Some((info.minimum(), info.maximum())),
-                AbsoluteAxisCode::ABS_MT_SLOT => slots = info.maximum() as usize + 1,
+                AbsoluteAxisCode::ABS_MT_SLOT => {
+                    has_slot = true;
+                    slots = info.maximum() as usize + 1;
+                }
                 _ => {}
             }
         }
@@ -105,11 +113,20 @@ impl Panel {
             return Err(io::Error::last_os_error()).context("stamp touch events with the monotonic clock");
         }
         set_nonblocking(dev.as_raw_fd()).context("make touch non-blocking")?;
-        let mut panel = Panel { dev, path, x_range, y_range, slots: Slots::new(slots), dropped: false };
+        let dby = (!has_slot && dev.name() == Some("input_mt_wrapper")
+            && matches!((x_range, y_range), ((0, 12799), (0, 20479)) | ((0, 1599), (0, 2559))))
+            .then(dby_touch::Frame::default);
+        if dby.is_some() {
+            eprintln!("DBY-W09: input_mt_wrapper protocol A, 10 contacts");
+            slots = 10;
+        }
+        let mut panel = Panel { dby, dev, path, x_range, y_range, slots: Slots::new(slots), dropped: false };
         // The kernel drops a position equal to the one a slot already holds,
         // so a touch landing where the last one lifted carries no position;
         // start from what the panel holds now.
-        panel.resync().context("read the touch state")?;
+        if panel.dby.is_none() {
+            panel.resync().context("read the touch state")?;
+        }
         eprintln!("touch {:?}: x {:?} y {:?}, {slots} slots, slot 0 at {:?}", panel.dev.name().unwrap_or("?"), x_range, y_range, panel.slots.at(0));
         Ok(panel)
     }
@@ -136,17 +153,47 @@ impl Panel {
                 // Skip to the next report and read the state back there.
                 EventSummary::Synchronization(_, SynchronizationCode::SYN_DROPPED, _) => self.dropped = true,
                 EventSummary::Synchronization(_, SynchronizationCode::SYN_REPORT, _) => {
-                    if std::mem::take(&mut self.dropped) {
+                    let dropped = std::mem::take(&mut self.dropped);
+                    if let Some(frame) = self.dby.as_mut() {
+                        for (i, point) in frame.report(dropped).into_iter().enumerate() {
+                            self.slots.select(i);
+                            if let Some((x, y)) = point {
+                                self.slots.contact(i as i32);
+                                if self.slots.at(i) != (x, y) {
+                                    self.slots.x(x);
+                                    self.slots.y(y);
+                                }
+                            } else {
+                                self.slots.contact(-1);
+                            }
+                        }
+                    } else if dropped {
                         self.resync()?;
                     }
                     let time = e.as_ref().time;
                     let at = time.tv_sec as u64 * 1000 + time.tv_usec as u64 / 1000;
                     let span = |r: (i32, i32)| (r.1 - r.0).max(1) as f32;
                     let (x_range, y_range) = (self.x_range, self.y_range);
-                    let place = |x: i32, y: i32| ((x - x_range.0) as f32 / span(x_range) * w, (y - y_range.0) as f32 / span(y_range) * h);
+                    let landscape = self.dby.is_some() && w > h;
+                    let place = |x: i32, y: i32| {
+                        let u = (x - x_range.0) as f32 / span(x_range);
+                        let v = (y - y_range.0) as f32 / span(y_range);
+                        if landscape { crate::ui::dby_landscape::touch(u,v,w,h) } else { (u*w,v*h) }
+                    };
                     out.extend(self.slots.report(place).into_iter().map(|touch| Event::Touch(touch, at)));
                 }
                 _ if self.dropped => {}
+                event if self.dby.is_some() => {
+                    let frame = self.dby.as_mut().expect("DBY frame");
+                    match event {
+                        EventSummary::Synchronization(_, SynchronizationCode::SYN_MT_REPORT, _) => frame.contact(),
+                        EventSummary::Key(_, KeyCode::BTN_TOUCH, v) => frame.touch(v),
+                        EventSummary::AbsoluteAxis(_, AbsoluteAxisCode::ABS_MT_TRACKING_ID, v) => frame.id(v),
+                        EventSummary::AbsoluteAxis(_, AbsoluteAxisCode::ABS_MT_POSITION_X, v) => frame.x(v),
+                        EventSummary::AbsoluteAxis(_, AbsoluteAxisCode::ABS_MT_POSITION_Y, v) => frame.y(v),
+                        _ => {}
+                    }
+                }
                 EventSummary::AbsoluteAxis(_, AbsoluteAxisCode::ABS_MT_SLOT, v) => self.slots.select(v as usize),
                 EventSummary::AbsoluteAxis(_, AbsoluteAxisCode::ABS_MT_TRACKING_ID, v) => self.slots.contact(v),
                 EventSummary::AbsoluteAxis(_, AbsoluteAxisCode::ABS_MT_POSITION_X, v) => self.slots.x(v),

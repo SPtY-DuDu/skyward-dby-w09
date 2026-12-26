@@ -1,0 +1,26 @@
+[device]
+codename = "HWDBY"
+brand = "HUAWEI"
+model = "MatePad 11 (DBY-W09)"
+ab = false
+soc = { hans = "高通骁龙 865", hant = "高通驍龍 865", en = "Qualcomm Snapdragon 865" }
+os_version_prop = "ro.build.display.id"
+
+[display]
+width = 1600
+height = 2560
+density = 400
+diagonal = 10.95
+corner_radius = 0
+
+[modules]
+sources = []
+load = []
+
+[touch]
+writes = []
+
+[partitions]
+mounted = []
+
+

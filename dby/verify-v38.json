@@ -1,0 +1,18 @@
+{
+  "version": "v0.6.1",
+  "source": "fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745",
+  "sha256": "f262f36fa6119e27bcd151b31a2a4ed478e5beb1563d68a26017c432287c5286",
+  "stock": "b2b9e3391927bd31684504e7dee7f527bdcbfe53d4bd325e5d1beeeaada7c3e1",
+  "size": 33554432,
+  "payload": 30053832,
+  "spare": 3497984,
+  "entries": 545,
+  "libs": [
+    "libdl.so",
+    "libm.so",
+    "libc.so"
+  ],
+  "program": "e56bfd1af69db6509caf52511e7fbbe4d2afcd2874da540872db937e4c4c5a0a",
+  "system_init": "7ef9fc76bb722d9f8ed785ea9c61941353484bc7b5550faa60fe8bd0f0e8eace",
+  "boot_verified": false
+}

@@ -1,0 +1,24 @@
+# Skyward V38 · 华为 MatePad 11（DBY-W09）
+
+基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/v0.6.1)，移植方法参考 **[xixiaobei-bei 的华为 Mate 9 方案](https://github.com/xixiaobei-bei/skyward-mha/blob/main/PORTING.md)**。V38 是本机适配迭代号。这里提供源码、设备配置和离线打包工具。
+
+> **实验版，仅在 DBY-W09、HarmonyOS 4.2.0.208 环境验证了启动、横屏、触控与设置中的振动。** 刷包、格式化、解密、备份恢复及其他机型均未验证。界面仍有写入功能。没有提供可直接刷入的镜像。
+
+[制作过程、编译与校验](PORTING.md) · [设备配置](devices/dby-w09-42.toml) · [V38 离线报告](dby/verify-v38.json) · [许可证](LICENSE)
+
+## 代码来源与改动范围
+
+| 来源 | 本项目如何使用 |
+| --- | --- |
+| [kirklin 和 Skyward 贡献者](https://github.com/kirklin/skyward/tree/fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745) | Rust 工作区、Recovery UI、工具及基础设备框架。首个提交保留编译所需源码，省略上游设备测试数据集 described、预览用 MiSans、幻灯片和 CI。完整上游测试需从同一版本补齐资源。 |
+| [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha) | [华为打包脚本](https://github.com/xixiaobei-bei/skyward-mha/blob/3d74ada222bdd72a9a080403dd92e7de2e2bc8e4/tools/pack_recovery_huawei.py) 原样收录于 [dby/mha](dby/mha/pack_recovery_huawei.py)，调用其 CPIO 读写、文件替换、命令链接等函数。移植了 [framebuffer 实现](https://github.com/xixiaobei-bei/skyward-mha/blob/3d74ada222bdd72a9a080403dd92e7de2e2bc8e4/crates/skyward-ui/src/surface.rs)，参考其 UI 后端选择与移除 TWRP 界面的做法。 |
+| [Winkmoon](https://github.com/Winkmoon) | Mate 9 作者在 PORTING.md 中注明其上游分支来自 Winkmoon。DBY 代码直接以 kirklin 的 v0.6.1 为基线。 |
+| DBY-W09 适配 | 高通 DRM 60 Hz、USB 向右横屏、Protocol A 输入转换、首帧后重启触控服务、振动节点、4.2 原厂头与本机 ramdisk 组合。未使用 Mate 9 镜像或麒麟设备配置。 |
+
+沿用上游 AGPL-3.0-or-later，KirkMono 保留 [OFL 声明](resources/fonts/KirkMono-OFL.txt)。厂商固件、原 Recovery、文泉驿字体和设备日志均需留在本地。原机 TWRP 底包作者尚未核实，以下文指纹为准。
+
+## 已知限制
+
+- 启动后触控需要短暂初始化。设置中的振动强度滑块有反馈，普通点击没有逐次振动。
+- ADB 偶尔断开，实测无法写入 `/metadata/skyward`。MTP 默认关闭。
+- 曾出现重启又进入 Recovery 的情况，当时也存在误刷 super 的情况，无法归因于单一因素。V38 直接启动 UI，跳过默认 BCB 处理路径。不要假定系统重启、OTA 或救援命令都已验证，也不要盲目清空 misc。

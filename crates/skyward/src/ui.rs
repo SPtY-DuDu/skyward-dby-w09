@@ -44,7 +44,7 @@ use skyward_ui::app::{
 };
 use skyward_ui::fmt::TimeZone;
 use skyward_ui::settings::{Keeper, Kept};
-use skyward_ui::surface::kms::KmsSurface;
+use skyward_ui::surface::{kms::KmsSurface, fb::FbSurface};
 use skyward_ui::{Canvas, Fonts, Lang, Surface};
 use skyward_vab::{Merge, Standing};
 use std::collections::{BTreeSet, VecDeque};
@@ -113,7 +113,7 @@ impl Backlight {
                 .parse()
                 .with_context(|| format!("parse {name}"))
         };
-        let top = normal_max(read("max_brightness")?)?;
+        let max = read("max_brightness")?; let top = if Path::new("/skyward/dby-ui").exists() { max } else { normal_max(max)? };
         let level = read("brightness")?;
         Ok(Backlight { path: dir.join("brightness"), top, level })
     }
@@ -1249,6 +1249,28 @@ fn job_end(end: filework::End) -> JobEnd {
     }
 }
 
+#[path = "dby_landscape.rs"]
+pub(crate) mod dby_landscape;
+struct Landscape {
+    panel: Box<dyn Surface>,
+    scan: Canvas,
+}
+impl Surface for Landscape {
+    fn describe(&self) -> &str { self.panel.describe() }
+    fn is_on(&self) -> bool { self.panel.is_on() }
+    fn is_off(&self) -> bool { self.panel.is_off() }
+    fn rest(&mut self) -> Result<()> { self.panel.rest() }
+    fn turn_off(&mut self) -> Result<()> { self.panel.turn_off() }
+    fn speed_up(&mut self) -> Result<()> { self.panel.speed_up() }
+    fn settle(&mut self) -> Result<()> { self.panel.settle() }
+    fn size(&self) -> (u32,u32) { (self.scan.h,self.scan.w) }
+    fn present(&mut self, frame: &Canvas) -> Result<()> {
+        dby_landscape::rotate(&frame.data, &mut self.scan.data, frame.w as usize, frame.h as usize);
+        self.panel.present(&self.scan)
+    }
+}
+
+
 /// Run the pages. What `request`, read from misc, asks for decides the
 /// first of them; asking for nothing, they start at `start`. `programs`
 /// are the phone's own that the recovery keeps running: the
@@ -1259,12 +1281,12 @@ pub fn run(cfg: &DeviceConfig, programs: &[Service], font: &Path, mono: &Path, k
     let mut pages = Pages::open(cfg, programs, font, mono, kept, request, start, dump)?;
     pages.begin()?;
     // The phone sleeps while its screen is off and nothing needs it awake.
-    let sleeper = Sleeper::start()?;
+    let dby = cfg.device.codename == "HWDBY"; let sleeper = if dby { None } else { Some(Sleeper::start()?) };
     // A uevent may be a charger or a computer attached or taken away: the
     // battery is read at once, and the phone stays awake until it is.
-    let uevents = uevent::Listener::open()?;
+    let uevents = if dby { uevent::Listener::open().ok() } else { Some(uevent::Listener::open()?) };
     loop {
-        pages.turn(&sleeper, &uevents)?;
+        pages.turn(sleeper.as_ref(), uevents.as_ref())?;
     }
 }
 
@@ -1284,7 +1306,7 @@ struct Pages<'a> {
     info: skyward_info::DeviceInfo,
     unread: Untaken,
     fonts: Fonts,
-    surface: KmsSurface,
+    surface: Box<dyn Surface>,
     /// The frame last drawn.
     screen: Canvas,
     inputs: Inputs,
@@ -1425,7 +1447,17 @@ impl<'a> Pages<'a> {
             skyward_info::DeviceInfo::of_config(cfg, battery)
         });
         let fonts = Fonts::load(font, 0, mono)?;
-        let mut surface = KmsSurface::open("/dev/dri/card0")?;
+        let mut surface: Box<dyn Surface> = match KmsSurface::open("/dev/dri/card0") {
+            Ok(kms) => Box::new(kms),
+            Err(e) => {
+                eprintln!("DBY KMS unavailable: {e:#}");
+                Box::new(FbSurface::open("/dev/graphics/fb0")?)
+            }
+        };
+        if cfg.device.codename == "HWDBY" && surface.size() == (1600, 2560) {
+            surface = Box::new(Landscape { panel: surface, scan: Canvas::new(1600,2560) });
+            eprintln!("DBY landscape 2560x1600");
+        }
         let (w, h) = surface.size();
         // A touch controller that follows the panel wakes as the panel goes
         // from rest to running, and at no other time. The recovery service
@@ -1536,6 +1568,8 @@ impl<'a> Pages<'a> {
         let fastboot = first == Screen::Fastboot;
         let port_at = Instant::now();
         let mut transfer: Option<Transfer> = None;
+        // DBY recovery init already owns the ADB gadget. Start MTP only on request.
+        if cfg.device.codename == "HWDBY" { app.state.file_transfer = false; }
         if app.state.file_transfer {
             match Transfer::start(cfg, &info, app.state.zone()) {
                 Ok(t) => transfer = Some(t),
@@ -1806,7 +1840,7 @@ impl<'a> Pages<'a> {
     /// for something to happen, and what happened is taken in. What the work
     /// under way told comes first, so a touch acts on the page as it now
     /// stands.
-    fn turn(&mut self, sleeper: &Sleeper, uevents: &uevent::Listener) -> Result<()> {
+    fn turn(&mut self, sleeper: Option<&Sleeper>, uevents: Option<&uevent::Listener>) -> Result<()> {
         let now = monotonic_ms();
         if self.leave_at.is_some_and(|at| now >= at) {
             self.leave_at = None;
@@ -1830,7 +1864,7 @@ impl<'a> Pages<'a> {
         let (lit, shown) = self.show(now)?;
         self.wait(sleeper, uevents, now, lit, shown)?;
         let now = monotonic_ms();
-        for slept in sleeper.slept() {
+        for slept in sleeper.into_iter().flat_map(Sleeper::slept) {
             match slept {
                 // The clock the pages count on stood still meanwhile, and
                 // the phone's secure hardware went on counting its wait.
@@ -1843,7 +1877,7 @@ impl<'a> Pages<'a> {
                 Slept::Refused(why) => skyward_sys::kmsg(&format!("the phone did not sleep: {why}"))?,
             }
         }
-        if uevents.heard()? {
+        if let Some(events) = uevents && events.heard()? {
             self.readings.ask();
             self.asked = Some(Instant::now());
         }
@@ -1893,10 +1927,22 @@ impl<'a> Pages<'a> {
         Ok(())
     }
 
+    // Huawei exposes a timed LED vibrator. Never let an unavailable motor stop the UI.
+    fn dby_pulse(&self, duration_ms: u32) {
+        if self.cfg.device.codename != "HWDBY" || !self.app.state.vibrate { return; }
+        let motor = Path::new("/sys/class/leds/vibrator");
+        if let Err(e) = fs::write(motor.join("duration"), format!("{duration_ms}\n"))
+            .and_then(|_| fs::write(motor.join("activate"), "1\n")) {
+            eprintln!("DBY vibration: {e}");
+        }
+    }
+
     /// One click of the motor, as strong as the settings say.
     fn click(&mut self) -> Result<()> {
         if let Some(h) = &mut self.haptics {
             h.click(self.app.state.vibration)?;
+        } else {
+            self.dby_pulse(25 + (self.app.state.vibration.clamp(0., 1.) * 55.).round() as u32);
         }
         Ok(())
     }
@@ -1905,6 +1951,8 @@ impl<'a> Pages<'a> {
     fn ticks(&mut self) -> Result<()> {
         if let Some(h) = &mut self.haptics {
             h.ticks()?;
+        } else {
+            self.dby_pulse(55);
         }
         Ok(())
     }
@@ -1960,6 +2008,10 @@ impl<'a> Pages<'a> {
                 let t0 = Instant::now();
                 self.app.compose(&mut self.screen, &self.fonts, &self.info, &self.shown_clock, now);
                 self.surface.present(&self.screen)?;
+                if self.cfg.device.codename == "HWDBY" {
+                    static FRAME_READY: std::sync::Once = std::sync::Once::new();
+                    FRAME_READY.call_once(|| { let _ = fs::write("/tmp/dby-frame-ready", b"1"); });
+                }
                 eprintln!("frame {:?} in {} ms", self.app.screen(), t0.elapsed().as_millis());
                 if let Some(path) = self.dump {
                     fs::write(path, &self.screen.data).with_context(|| format!("write {}", path.display()))?;
@@ -1983,7 +2035,7 @@ impl<'a> Pages<'a> {
             if backlight.level == 0 && panel.is_some() {
                 self.surface.settle()?;
             }
-            backlight.show(panel)?;
+            if let Err(err) = backlight.show(panel) { if self.cfg.device.codename != "HWDBY" { return Err(err); } eprintln!("DBY backlight unavailable: {err:#}"); self.backlight = None; }
         }
         if panel.is_some() {
             // Lit, a panel that came on again switches to its fastest
@@ -2007,7 +2059,7 @@ impl<'a> Pages<'a> {
     /// Wait until something the loop listens to has something, or the page
     /// is due to change; the phone is let sleep meanwhile where nothing
     /// needs it awake. `lit` and `shown` are as [`Pages::show`] gave them.
-    fn wait(&mut self, sleeper: &Sleeper, uevents: &uevent::Listener, now: u64, lit: bool, shown: bool) -> Result<()> {
+    fn wait(&mut self, sleeper: Option<&Sleeper>, uevents: Option<&uevent::Listener>, now: u64, lit: bool, shown: bool) -> Result<()> {
         // A page at rest draws the rows it has yet to while nothing else
         // is to be done, a band at a time, looking for input between bands.
         let ahead = lit && !shown && self.app.draw_ahead(&self.fonts, &self.info);
@@ -2019,8 +2071,8 @@ impl<'a> Pages<'a> {
         // A resting panel turns off once its rest is over.
         let rest_left = self.rested_at.map(|at| REST.saturating_sub(at.elapsed()).as_millis() as i32);
         let timeout = if ahead { 0 } else { until_due.into_iter().chain(rest_left).min().map_or(1000, |t| t.clamp(floor, 1000)) };
-        sleeper.allow(self.may_sleep()?);
-        let mut fds = vec![self.inputs.fd(), uevents.fd(), sleeper.fd()];
+        if let Some(s) = sleeper { s.allow(self.may_sleep()?); }
+        let mut fds = vec![self.inputs.fd()]; if let Some(s) = sleeper { fds.push(s.fd()); } if let Some(u) = uevents { fds.push(u.fd()); }
         if let Some(i) = &self.installer {
             fds.push(i.fd());
         }

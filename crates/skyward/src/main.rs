@@ -231,6 +231,17 @@ fn main() -> Result<()> {
     let started_as = std::env::args_os().next().unwrap_or_default();
     let name = Path::new(&started_as).file_name().unwrap_or_default();
     if name == "recovery" {
+        #[cfg(target_os = "android")]
+        if Path::new("/skyward/dby-ui").is_file() {
+            // DBY single-slot bring-up: never process pending erase/install requests.
+            let cfg = DeviceConfig::load("/skyward/device.toml")?;
+            let _ = std::fs::create_dir_all(skyward_sys::RUN);
+            let _ = skyward_sys::keep_log(Path::new(skyward_sys::LOG));
+            let kept = settings::read()?;
+            return ui::run(&cfg, &cfg.services, Path::new("/skyward/MiSansVF.ttf"),
+                Path::new("/skyward/KirkMono-Regular.ttf"), kept,
+                bcb::Request::default(), skyward_ui::app::Screen::Home, None);
+        }
         return recovery();
     }
     // Install scripts run the commands linked to this binary by their names.

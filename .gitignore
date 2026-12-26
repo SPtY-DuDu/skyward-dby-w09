@@ -1,0 +1,8 @@
+/target/
+/dby/system-init
+/dby/skyward-v38
+*.img
+*.log
+__pycache__/
+.venv/
+/out/
