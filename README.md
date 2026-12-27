@@ -1,12 +1,19 @@
-# Skyward V58 · 华为 MatePad 11（DBY-W09）
+# Skyward V59 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/v0.6.1)，移植方法参考 **[xixiaobei-bei 的华为 Mate 9 方案](https://github.com/xixiaobei-bei/skyward-mha/blob/main/PORTING.md)**。V58 是本机适配迭代号。这里提供源码、设备配置和离线打包工具。
+基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/v0.6.1)，移植方法参考 **[xixiaobei-bei 的华为 Mate 9 方案](https://github.com/xixiaobei-bei/skyward-mha/blob/main/PORTING.md)**。V59 是本机适配迭代号。这里提供源码、设备配置和离线打包工具。
 
 > **实验版，仅在 DBY-W09、HarmonyOS 4.2.0.208 环境验证了启动、横屏、触控与设置中的振动。** 刷包、格式化、解密、备份恢复及其他机型均未验证。界面仍有写入功能。没有提供可直接刷入的镜像。
 
 [制作过程、编译与校验](PORTING.md) · [设备配置](devices/dby-w09-42.toml) · [V38 离线报告](dby/verify-v38.json) · [许可证](LICENSE)
 
+## V59 本地候选版
+
+DBY 的设置与无线网络变更只在本次会话生效。V58 实机启动时创建 /metadata/skyward 被拒绝，因此跳过自动保存，不放宽权限。界面重启时跳过面板深度休眠，显示模式、黑帧、唤醒和单个分区的读取错误记录在 /skyward/run/recovery.log。此版本还未实机验证。
+
 ## V58 挂载页修复
+
+实机已确认 V58 分区和程序回读一致、触控服务运行。通过独立挂载空间对下列五个分区进行了只读挂载和卸载测试，未人工确认显示和触摸效果。
+
 
 单个分区缺失、节点类型错误或挂载点被其他设备占用时，保留分区名并禁用这一行。其他分区可以继续操作。界面也会忽略不可用行、超出范围的行和正在使用的分区发出的切换请求。详细原因记录在 Recovery 运行日志中。
 

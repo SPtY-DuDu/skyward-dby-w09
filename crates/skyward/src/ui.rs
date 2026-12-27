@@ -1471,10 +1471,14 @@ impl<'a> Pages<'a> {
         // panel rested then, so the panel is put to rest and woken with a dark
         // frame, as every later wake wakes it, before the touchscreen is taken
         // in and told its settings: a controller at rest answers none of them.
-        if skyward_sys::runs_again() {
+        if cfg.device.codename != "HWDBY" && skyward_sys::runs_again() {
             surface.rest()?;
             surface.present(&Canvas::new(w, h))?;
             surface.settle()?;
+        }
+        if cfg.device.codename == "HWDBY" {
+            let _ = skyward_sys::kmsg(&format!("DBY display {w}x{h}: {}", surface.describe()));
+            let _ = skyward_sys::kmsg("DBY settings and WLAN changes are session-only");
         }
         eprintln!("display {}", surface.describe());
         let inputs = Inputs::open(w, h, cfg.touch.writes.clone())?;
@@ -2024,6 +2028,9 @@ impl<'a> Pages<'a> {
                 }
                 shown = true;
             }
+            if self.blanked && self.cfg.device.codename == "HWDBY" {
+                let _ = skyward_sys::kmsg("DBY wake frame presented");
+            }
             self.blanked = false;
         } else if !self.blanked {
             // Black out the panel's frame memory before the backlight goes
@@ -2032,6 +2039,9 @@ impl<'a> Pages<'a> {
             self.screen.data.fill(0);
             self.surface.present(&self.screen)?;
             self.surface.settle()?;
+            if self.cfg.device.codename == "HWDBY" {
+                let _ = skyward_sys::kmsg("DBY black frame presented");
+            }
             self.blanked = true;
         }
         // After the frame is on the panel, so a panel coming back on lights
@@ -2194,7 +2204,7 @@ impl<'a> Pages<'a> {
                 let (point, mounted) = match dby_mount::status(base) {
                     Ok((path, on)) => (path, Some(on)),
                     Err(e) => {
-                        eprintln!("DBY mount {base}: {e:#}");
+                        let _ = skyward_sys::kmsg(&format!("DBY mount {base}: {e:#}"));
                         (String::new(), None)
                     }
                 };
@@ -2599,6 +2609,11 @@ impl Pages<'_> {
     /// whole partitions is under way. So do the WLAN networks joined, into
     /// theirs.
     fn keep_settings(&mut self, now: u64) -> Result<()> {
+        // DBY denies creation of /metadata/skyward. Do not remount it
+        // writable on every startup or persist WLAN credentials elsewhere.
+        if self.cfg.device.codename == "HWDBY" {
+            return Ok(());
+        }
         let metadata_busy = self.fastboot
             || self.installer.is_some()
             || self.merger.is_some()
