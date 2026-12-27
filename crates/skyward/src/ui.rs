@@ -1534,6 +1534,7 @@ impl<'a> Pages<'a> {
             | Work::SystemStopped => start,
         };
         let mut app = App::new(first, w, h, cfg.display.density as f32 / 160.0);
+        app.state.hide_edl = cfg.device.codename == "HWDBY";
         app.set_screen_corners(cfg.display.corner_radius as f32);
         // The settings kept from the starts before, read before the port came
         // up, are back before the first frame, and before file transfer
@@ -1604,7 +1605,19 @@ impl<'a> Pages<'a> {
             }
         }
         if fastboot {
-            if let Err(e) = skyward_sys::usb::switch("fastboot", USB_TIMEOUT) {
+            // Do not expose the fastboot endpoint until init's read-only
+            // mappings have been released. A process restart can find the
+            // port already owned by fastbootd; never touch its mappings.
+            let dby = cfg.device.codename == "HWDBY";
+            let active = dby && skyward_sys::prop("init.svc.fastbootd").as_deref() == Some("running")
+                && skyward_sys::prop("sys.usb.config").as_deref() == Some("fastboot");
+            let switch = if active {
+                Ok(())
+            } else {
+                let ready = if dby { dby_mount::handoff(true) } else { Ok(()) };
+                ready.and_then(|()| skyward_sys::usb::switch("fastboot", USB_TIMEOUT))
+            };
+            if let Err(e) = switch {
                 if cfg.device.codename == "HWDBY" {
                     let _ = skyward_sys::usb::switch("adb", USB_TIMEOUT);
                 }
@@ -3564,7 +3577,10 @@ impl Pages<'_> {
     /// boot.
     fn enter_recovery(&mut self) -> Result<()> {
         skyward_sys::usb::switch(skyward_sys::usb::resting(), USB_TIMEOUT)?;
-        if self.cfg.device.codename != "HWDBY" {
+        if self.cfg.device.codename == "HWDBY" {
+            // init rebuilds the DBY maps from the current super on a new boot.
+            return power(Target::Recovery);
+        } else {
             let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
             crate::prepare(self.cfg, slot)?;
         }
@@ -3572,9 +3588,6 @@ impl Pages<'_> {
         read_details(self.cfg, &mut self.info, &mut self.unread.details, &mut self.app)?;
         self.fastboot = false;
         self.app.enter_recovery();
-        if self.cfg.device.codename == "HWDBY" {
-            let _ = skyward_sys::kmsg("DBY returned from fastboot to recovery");
-        }
         if let Some(w) = self.systems_worker.as_mut() {
             w.send(systems::Task::Resume);
         }

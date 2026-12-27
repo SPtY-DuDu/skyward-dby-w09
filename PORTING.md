@@ -1,13 +1,13 @@
-# DBY-W09 的 V60.1 构建
+# DBY-W09 的 V62 构建
 
-按下文相同的工具链和输入准备环境。当前分支的 `bash dby/build.sh` 输出 `dby/skyward-v60.1` 和 `dby/system-init`。沿用 V57 的打包器，默认读取 V60.1 程序。选择下列一种底包即可。
+按下文相同的工具链和输入准备环境。当前分支的 `bash dby/build.sh` 输出 `dby/skyward-v62` 和 `dby/system-init`。沿用 V57 的打包器，默认读取 V62 程序。选择下列一种底包即可。
 
 ```sh
 .venv/bin/python dby/pack_v57.py --stock /path/4.2/recovery_ramdisk.img --base /path/v2.img
 .venv/bin/python dby/pack_v57.py --stock /path/4.2/recovery_ramdisk.img --base /path/twrp.img --vendor /path/4.2/recovery_vendor.img
 ```
 
-检查 out/verify-v60.1.json 和镜像大小。脚本沿用下文的 MHA 打包流程，额外写入 /etc 与 /system/etc 的 cgroups.json、task_profiles.json，初始化 foreground 分组并新建 vendor/build.prop。未包含实验用的开机诊断服务。旧版制作记录和校验值仅适用于 [v38 标签](https://github.com/SPtY-DuDu/skyward-dby-w09/tree/v38)。
+检查 out/verify-v62.json 和镜像大小。脚本沿用下文的 MHA 打包流程，额外写入 /etc 与 /system/etc 的 cgroups.json、task_profiles.json，初始化 foreground 分组并新建 vendor/build.prop。未包含实验用的开机诊断服务。旧版制作记录和校验值仅适用于 [v38 标签](https://github.com/SPtY-DuDu/skyward-dby-w09/tree/v38)。
 
 ## 离线回归测试
 
@@ -16,6 +16,7 @@
 ```sh
 cargo +1.100.0 test --locked -p skyward-sys -p skyward-block
 cargo +1.100.0 test --locked -p skyward-ui app::mount::tests
+cargo +1.100.0 test --locked -p skyward-ui app::reboot::tests
 ```
 
 重点检查空的 Recovery 启动请求可以被清除，带参数或保留字段的请求保持原样。挂载页测试覆盖首行不可用时第二行仍指向正确分区，以及对越界点击的处理。测试不验证真实硬件上的分区映射、系统启动或续航。

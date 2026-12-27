@@ -1,10 +1,25 @@
-# Skyward V60.1 · 华为 MatePad 11（DBY-W09）
+# Skyward V62 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/v0.6.1)，移植方法参考 **[xixiaobei-bei 的华为 Mate 9 方案](https://github.com/xixiaobei-bei/skyward-mha/blob/main/PORTING.md)**。V60.1 是本机适配迭代号。这里提供源码、设备配置和离线打包工具。
+基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/v0.6.1)，移植方法参考 **[xixiaobei-bei 的华为 Mate 9 方案](https://github.com/xixiaobei-bei/skyward-mha/blob/main/PORTING.md)**。V62 是本机适配迭代号。这里提供源码、设备配置和离线打包工具。
 
-> **实验版，仅适用于 DBY-W09。早期版本在 HarmonyOS 4.2.0.208 上人工验证过横屏、触控与设置中的振动。V60.1 验证范围见下文。** 刷包、格式化、解密、备份恢复及其他机型均未验证。界面仍有写入功能。没有提供可直接刷入的镜像。
+> **实验版，仅适用于 DBY-W09。早期版本在 HarmonyOS 4.2.0.208 上人工验证过横屏、触控与设置中的振动。V62 验证范围见下文。** 刷包、格式化、解密、备份恢复及其他机型均未验证。界面仍有写入功能。没有提供可直接刷入的镜像。
 
 [制作过程、编译与校验](PORTING.md) · [设备配置](devices/dby-w09-42.toml) · [V38 离线报告](dby/verify-v38.json) · [许可证](LICENSE)
+
+## V62 · AOSP 17 内部存储
+
+DBY-W09 实机使用 AOSP 17（系统内核 6.18.33，Recovery 内核 4.19.157）。按需打开内部存储时，识别该版本 vendor 中直接指向 /dev/block/by-name/userdata 的 F2FS 配置，使用 ro,norecovery,nosuid,nodev,noexec,noatime 挂载 /data，并将 /data/media/0 绑定到 /sdcard。主页启动时不主动挂载。实机刷入后已验证目录浏览。
+
+仅支持上述配置的只读访问。没有格式化、修复、改写用户分区或提供鸿蒙解密功能。/data/ota_package 的访问权限可能影响容量统计。当前 AOSP 没有 cust 映射，Fastbootd 交接允许其缺省，尚未在此 AOSP 上复测 Fastbootd。
+
+## V61 重启菜单和 Fastbootd
+
+在此前的鸿蒙布局上，V61 的 Fastbootd 已通过 super、system、vendor、odm、hw_product、cust 容量查询。可使用 [查询脚本](dby/check_fastbootd.py) 复核这套五分区布局。recovery_ramdisk 在 Fastbootd 中无法打开，实际刷入使用 Bootloader Fastboot。没有测试通过 Fastbootd 写入分区。
+
+
+DBY-W09 的重启菜单已移除 EDL。保留系统、Recovery、Fastbootd、Bootloader 和关机。V60.1 和 V60 的记录仅描述当时测试的版本。
+
+进入 Fastbootd 前，检查五个逻辑设备是否均为未挂载、只读、直接映射到 super 的线性设备。检查通过才解除这些临时映射，供 Fastbootd 独占使用。不强制卸载、不改写分区表。选择返回 Recovery 会重启一次，由 init 按当前 super 重新创建映射。若交接中断，请重启回 Recovery 恢复映射。
 
 ## V60.1 重启与 Fastbootd
 

@@ -106,6 +106,9 @@ impl App {
                 return vec![if mounted { Effect::Unmount(base) } else { Effect::Mount(base) }];
             }
             Action::RebootTarget(i) => {
+                if i >= TARGETS.len() || (self.state.hide_edl && TARGETS[i] == Target::Edl) {
+                    return vec![];
+                }
                 self.state.reboot = i;
                 // What emergency download does stands above its control,
                 // which the page eases on to where the screen cannot hold
@@ -856,7 +859,7 @@ impl App {
             // between emergency download and the rest restarts nothing.
             Confirm::Reboot | Confirm::Edl => {
                 let target = TARGETS[self.state.reboot];
-                if reboot_confirm(target) == which {
+                if !(self.state.hide_edl && target == Target::Edl) && reboot_confirm(target) == which {
                     fx.push(Effect::Reboot(target));
                 }
             }

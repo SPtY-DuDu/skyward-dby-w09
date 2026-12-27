@@ -55,6 +55,7 @@ pub struct State {
     /// A computer connected over USB gets a root shell over adb.
     pub adb: bool,
     pub reboot: usize,
+    pub hide_edl: bool,
     /// What the wipe page has chosen, by place in [`WIPES`].
     pub wipe: [bool; WIPES.len()],
     /// Wiping internal storage leaves the backups kept in it.
@@ -284,6 +285,7 @@ impl Default for State {
             file_transfer: true,
             adb: true,
             reboot: 0,
+            hide_edl: false,
             wipe: [false; WIPES.len()],
             keep_backups: true,
             reset_keep: None,

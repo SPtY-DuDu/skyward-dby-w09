@@ -113,6 +113,22 @@ mod tests {
         assert_eq!(swipe(&mut app, &f, &i, Confirm::Reboot), vec![Effect::Reboot(Target::Fastboot)]);
     }
 
+    #[test]
+    fn hidden_edl_leaves_power_off_at_the_correct_index() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Reboot, W, H, PPD);
+        app.state.hide_edl = true;
+        let choices: Vec<_> = app.frame(&f, &i).hits.iter().filter_map(|hit| match hit.action {
+            Action::RebootTarget(index) => Some(index),
+            _ => None,
+        }).collect();
+        assert_eq!(choices, vec![0, 1, 2, 3, 5]);
+        assert!(app.act(Action::RebootTarget(edl()), 0).is_empty());
+        assert_eq!(app.state.reboot, 0);
+        tap(&mut app, &f, &i, Action::RebootTarget(5));
+        assert_eq!(swipe(&mut app, &f, &i, Confirm::Reboot), vec![Effect::Reboot(Target::PowerOff)]);
+    }
+
     /// Where [`TARGETS`] lists emergency download.
     fn edl() -> usize {
         TARGETS.iter().position(|t| *t == Target::Edl).unwrap()
