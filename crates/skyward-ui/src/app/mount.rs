@@ -10,7 +10,8 @@ pub struct MountRow {
     /// title, and what the runtime acts on.
     pub base: String,
     pub point: String,
-    pub mounted: bool,
+    /// None means the state is unknown and the row cannot be toggled.
+    pub mounted: Option<bool>,
     /// The programs using it, which keep it from being unmounted.
     pub holders: Vec<String>,
 }
@@ -66,13 +67,28 @@ mod tests {
     }
 
     #[test]
+    fn unavailable_partition_keeps_other_toggles_at_their_original_index() {
+        let (f, i) = (fonts(), info());
+        let mut app = opened(Screen::Mount, &f, &i);
+        app.set_mounts(Ok(vec![
+            MountRow { base: "odm".into(), point: String::new(), mounted: None, holders: vec![] },
+            MountRow { base: "system".into(), point: "/mnt/dby-system".into(), mounted: Some(false), holders: vec![] },
+        ]));
+        let frame = app.frame(&f, &i);
+        assert_eq!(frame.hits.iter().map(|h| h.action).collect::<Vec<_>>(), [Action::MountToggle(1)]);
+        assert!(app.act(Action::MountToggle(0), 0).is_empty());
+        assert!(app.act(Action::MountToggle(9), 0).is_empty());
+        assert_eq!(app.act(Action::MountToggle(1), 0), vec![Effect::Mount("system".into())]);
+    }
+
+    #[test]
     fn partitions_mount_while_an_update_waits_to_merge() {
         let (f, mut i) = (fonts(), info());
         i.snapshot = SnapshotState::Snapshotted;
         let mut app = opened(Screen::Mount, &f, &i);
         app.set_mounts(Ok(vec![
-            MountRow { base: "vendor".into(), point: "/vendor".into(), mounted: false, holders: Vec::new() },
-            MountRow { base: "odm".into(), point: "/odm".into(), mounted: true, holders: Vec::new() },
+            MountRow { base: "vendor".into(), point: "/vendor".into(), mounted: Some(false), holders: Vec::new() },
+            MountRow { base: "odm".into(), point: "/odm".into(), mounted: Some(true), holders: Vec::new() },
         ]));
         let frame = app.frame(&f, &i);
         assert_eq!(frame.hits.iter().map(|h| h.action).collect::<Vec<_>>(), [Action::MountToggle(0), Action::MountToggle(1)]);
@@ -84,8 +100,8 @@ mod tests {
         let (f, i) = (fonts(), info());
         let mut app = opened(Screen::Mount, &f, &i);
         app.set_mounts(Ok(vec![
-            MountRow { base: "system".into(), point: "/mnt/system".into(), mounted: true, holders: Vec::new() },
-            MountRow { base: "vendor".into(), point: "/vendor".into(), mounted: false, holders: Vec::new() },
+            MountRow { base: "system".into(), point: "/mnt/system".into(), mounted: Some(true), holders: Vec::new() },
+            MountRow { base: "vendor".into(), point: "/vendor".into(), mounted: Some(false), holders: Vec::new() },
         ]));
         let frame = app.frame(&f, &i);
         assert!(frame.hits.iter().any(|h| h.action == Action::MountToggle(0)), "the first partition has a toggle");
@@ -102,8 +118,8 @@ mod tests {
         let mut app = opened(Screen::Mount, &f, &i);
         let held = vec!["touch_report".to_string(), "touchsensor".to_string()];
         app.set_mounts(Ok(vec![
-            MountRow { base: "odm".into(), point: "/odm".into(), mounted: true, holders: held },
-            MountRow { base: "vendor".into(), point: "/vendor".into(), mounted: true, holders: Vec::new() },
+            MountRow { base: "odm".into(), point: "/odm".into(), mounted: Some(true), holders: held },
+            MountRow { base: "vendor".into(), point: "/vendor".into(), mounted: Some(true), holders: Vec::new() },
         ]));
         let frame = app.frame(&f, &i);
         assert!(matches!(frame.hits[0].action, Action::Unavailable(_)), "the programs using odm keep it");
@@ -118,7 +134,7 @@ mod tests {
     fn a_failed_mount_stays_on_the_page_until_the_next_try() {
         let (f, i) = (fonts(), info());
         let mut app = opened(Screen::Mount, &f, &i);
-        app.set_mounts(Ok(vec![MountRow { base: "vendor".into(), point: "/vendor".into(), mounted: false, holders: Vec::new() }]));
+        app.set_mounts(Ok(vec![MountRow { base: "vendor".into(), point: "/vendor".into(), mounted: Some(false), holders: Vec::new() }]));
         let failure = MountFailure { mounting: true, base: "vendor".into(), detail: "mount vendor_b: no filesystem".into() };
         app.mount_failed(failure.clone());
         assert_eq!(app.state.mount_failure, Some(failure.clone()));
@@ -142,7 +158,7 @@ mod tests {
     fn a_control_that_cannot_work_explains_itself() {
         let (f, i) = (fonts(), info());
         let mut app = App::new(Screen::Mount, W, H, PPD);
-        app.set_mounts(Ok(vec![MountRow { base: "odm".into(), point: "/odm".into(), mounted: true, holders: vec!["qseecomd".into()] }]));
+        app.set_mounts(Ok(vec![MountRow { base: "odm".into(), point: "/odm".into(), mounted: Some(true), holders: vec!["qseecomd".into()] }]));
         tap(&mut app, &f, &i, Action::Unavailable("无法卸载正在使用的分区"));
         assert_eq!(app.toast.as_ref().map(|t| t.0.as_str()), Some("无法卸载正在使用的分区"));
         // Once the row tapped has faded back, only the message waits.

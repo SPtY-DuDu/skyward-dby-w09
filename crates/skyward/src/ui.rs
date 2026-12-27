@@ -1128,7 +1128,7 @@ fn read_mounts(services: &[Service]) -> Result<Vec<skyward_ui::app::MountRow>> {
         rows.push(MountRow {
             base,
             point: point.display().to_string(),
-            mounted: mounted.is_some(),
+            mounted: Some(mounted.is_some()),
             holders: using.into_iter().collect(),
         });
     }
@@ -2190,13 +2190,18 @@ impl<'a> Pages<'a> {
     /// after each change; why they cannot be read is the page's to say.
     fn mounts(&self) -> Result<Vec<skyward_ui::app::MountRow>, String> {
         if self.cfg.device.codename == "HWDBY" {
-            return dby_mount::BASES.into_iter().map(|base| {
-                let (point, mounted) = dby_mount::status(base).map_err(|e| format!("{e:#}"))?;
-                eprintln!("DBY mount {base} {point} mounted={mounted}");
-                Ok(skyward_ui::app::MountRow {
+            return Ok(dby_mount::BASES.into_iter().map(|base| {
+                let (point, mounted) = match dby_mount::status(base) {
+                    Ok((path, on)) => (path, Some(on)),
+                    Err(e) => {
+                        eprintln!("DBY mount {base}: {e:#}");
+                        (String::new(), None)
+                    }
+                };
+                skyward_ui::app::MountRow {
                     base: base.into(), point, mounted, holders: Vec::new(),
-                })
-            }).collect();
+                }
+            }).collect());
         }
         read_mounts(self.programs).map_err(|e| format!("{e:#}"))
     }

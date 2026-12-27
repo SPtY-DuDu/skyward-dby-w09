@@ -467,6 +467,7 @@ pub fn mount(cx: &Ctx) -> Frame {
             let subs: Vec<String> = mounts
                 .iter()
                 .map(|m| match m.holders.is_empty() {
+                    true if m.mounted.is_none() => l.pick(texts::mount::UNREADABLE).to_string(),
                     true => m.point.clone(),
                     false => texts::mount::in_use_by(l, &m.point, m.holders.join(l.pick(texts::list::SEPARATOR))),
                 })
@@ -475,12 +476,16 @@ pub fn mount(cx: &Ctx) -> Frame {
                 .iter()
                 .zip(&subs)
                 .map(|(m, sub)| {
-                    let trail = if m.holders.is_empty() { Trail::Switch(m.mounted) } else { Trail::Text(l.pick(texts::mount::IN_USE)) };
+                    let trail = match m.mounted {
+                        None => Trail::None,
+                        Some(on) if m.holders.is_empty() => Trail::Switch(on),
+                        Some(_) => Trail::Text(l.pick(texts::mount::IN_USE)),
+                    };
                     Row::new(&m.base).subtitle(sub).trail(trail)
                 })
                 .collect();
             let list = widgets::list(&mut c, t, f, y, &rows);
-            out.extend(list.rows.iter().zip(mounts).enumerate().map(|(i, (&rect, m))| {
+            out.extend(list.rows.iter().zip(mounts).enumerate().filter(|(_, (_, m))| m.mounted.is_some()).map(|(i, (&rect, m))| {
                 let action = match m.holders.is_empty() {
                     true => Action::MountToggle(i),
                     false => Action::Unavailable(l.pick(texts::mount::CANT_UNMOUNT_IN_USE)),

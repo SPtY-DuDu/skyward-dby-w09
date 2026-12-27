@@ -1,13 +1,24 @@
-# DBY-W09 的 V57 公开构建
+# DBY-W09 的 V58 公开构建
 
-按下文相同的工具链和输入准备环境。当前分支的 `bash dby/build.sh` 输出 `dby/skyward-v57` 和 `dby/system-init`。选择下列一种底包即可。
+按下文相同的工具链和输入准备环境。当前分支的 `bash dby/build.sh` 输出 `dby/skyward-v58` 和 `dby/system-init`。沿用 V57 的打包器，默认读取 V58 程序。选择下列一种底包即可。
 
 ```sh
 .venv/bin/python dby/pack_v57.py --stock /path/4.2/recovery_ramdisk.img --base /path/v2.img
 .venv/bin/python dby/pack_v57.py --stock /path/4.2/recovery_ramdisk.img --base /path/twrp.img --vendor /path/4.2/recovery_vendor.img
 ```
 
-检查 out/verify-v57.json 和镜像大小。脚本沿用下文的 MHA 打包流程，额外写入 /etc 与 /system/etc 的 cgroups.json、task_profiles.json，初始化 foreground 分组并新建 vendor/build.prop。未包含实验用的开机诊断服务。旧版制作记录和校验值仅适用于 [v38 标签](https://github.com/SPtY-DuDu/skyward-dby-w09/tree/v38)。
+检查 out/verify-v58.json 和镜像大小。脚本沿用下文的 MHA 打包流程，额外写入 /etc 与 /system/etc 的 cgroups.json、task_profiles.json，初始化 foreground 分组并新建 vendor/build.prop。未包含实验用的开机诊断服务。旧版制作记录和校验值仅适用于 [v38 标签](https://github.com/SPtY-DuDu/skyward-dby-w09/tree/v38)。
+
+## 离线回归测试
+
+在 Linux 源码根目录运行。挂载页测试需要从相同的 Skyward 上游版本补齐本地预览字体 `resources/fonts/MiSansVF.ttf`，此文件不会打入镜像。测试使用模拟页面和临时文件，不操作真实设备。
+
+```sh
+cargo +1.100.0 test --locked -p skyward-sys -p skyward-block
+cargo +1.100.0 test --locked -p skyward-ui app::mount::tests
+```
+
+重点检查空的 Recovery 启动请求可以被清除，带参数或保留字段的请求保持原样。挂载页测试覆盖首行不可用时第二行仍指向正确分区，以及对越界点击的处理。测试不验证真实硬件上的分区映射、系统启动或续航。
 
 # DBY-W09 的 V38 制作记录
 

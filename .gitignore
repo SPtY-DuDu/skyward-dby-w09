@@ -6,5 +6,6 @@
 __pycache__/
 .venv/
 /out/
-
 /dby/skyward-v57
+/dby/skyward-v58
+/resources/fonts/MiSansVF.ttf

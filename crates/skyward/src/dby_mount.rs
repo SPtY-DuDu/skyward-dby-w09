@@ -14,9 +14,10 @@ fn paths(base: &str) -> Result<(PathBuf, PathBuf)> {
 
 pub fn status(base: &str) -> Result<(String, bool)> {
     let (device, point) = paths(base)?;
+    let number = devnum(&device)?;
     let busy = mount::is_mount_point(&point)?;
     if busy {
-        ensure!(mount::points_of(devnum(&device)?)?.contains(&point),
+        ensure!(mount::points_of(number)?.contains(&point),
             "{} is occupied by another device", point.display());
     }
     Ok((point.display().to_string(), busy))

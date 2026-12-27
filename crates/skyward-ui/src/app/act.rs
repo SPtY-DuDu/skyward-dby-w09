@@ -97,9 +97,13 @@ impl App {
                 if self.state.mount_failure.take().is_some() {
                     self.refresh();
                 }
-                let row = &self.state.mounts.as_ref().expect("a partition toggled is one the page lists")[i];
+                let Some(row) = self.state.mounts.as_ref().ok().and_then(|rows| rows.get(i)) else {
+                    return vec![];
+                };
+                let Some(mounted) = row.mounted else { return vec![] };
+                if !row.holders.is_empty() { return vec![]; }
                 let base = row.base.clone();
-                return vec![if row.mounted { Effect::Unmount(base) } else { Effect::Mount(base) }];
+                return vec![if mounted { Effect::Unmount(base) } else { Effect::Mount(base) }];
             }
             Action::RebootTarget(i) => {
                 self.state.reboot = i;
