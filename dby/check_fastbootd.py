@@ -18,6 +18,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("serial")
     parser.add_argument("--fastboot", default="fastboot")
+    parser.add_argument("--layout", choices=("aosp", "harmony"), default="harmony")
     args = parser.parse_args()
     def get(key):
         return query(args.fastboot, args.serial, key)
@@ -28,7 +29,10 @@ def main():
         sys.exit("Invalid super size")
     print("super", initial)
     total = 0
-    for name in ("system", "vendor", "odm", "hw_product", "cust"):
+    names = ["system", "vendor", "odm", "hw_product"]
+    if args.layout == "harmony":
+        names.append("cust")
+    for name in names:
         if get("is-logical:" + name) != "yes":
             sys.exit(name + " is not logical")
         size = int(get("partition-size:" + name), 0)

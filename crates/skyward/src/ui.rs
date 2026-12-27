@@ -2233,7 +2233,7 @@ impl<'a> Pages<'a> {
     /// after each change; why they cannot be read is the page's to say.
     fn mounts(&self) -> Result<Vec<skyward_ui::app::MountRow>, String> {
         if self.cfg.device.codename == "HWDBY" {
-            return Ok(dby_mount::BASES.into_iter().map(|base| {
+            return Ok(dby_mount::listed().map(|base| {
                 let (point, mounted) = match dby_mount::status(base) {
                     Ok((path, on)) => (path, Some(on)),
                     Err(e) => {
@@ -3027,7 +3027,15 @@ impl Pages<'_> {
                 }
             }
             Effect::Flash { partition, place, pick } => {
-                let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+                let Some(slot) = skyward_vab::current_slot()? else {
+                    self.cancel_install(now)?;
+                    self.app.report(if matches!(self.app.state.lang, Lang::Hans) {
+                        "此操作需要 A/B 分区，当前设备不支持"
+                    } else {
+                        "This action requires A/B partitions"
+                    }, now);
+                    return Ok(Vec::new());
+                };
                 self.installer.as_ref().context("no installer holds an image")?.flash(partition, pick.slots(place, slot));
             }
             Effect::Cancel => self.cancel_install(now)?,
@@ -3445,7 +3453,14 @@ impl Pages<'_> {
     /// the page's to report, with what to do first.
     fn relabel(&mut self, now: u64) -> Result<()> {
         ensure!(self.relabeler.is_none(), "relabeling is under way already");
-        let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+        let Some(slot) = skyward_vab::current_slot()? else {
+            self.app.report(if matches!(self.app.state.lang, Lang::Hans) {
+                "此操作需要 A/B 分区，当前设备不支持"
+            } else {
+                "This action requires A/B partitions"
+            }, now);
+            return Ok(());
+        };
         match relabel::rule_files(slot) {
             Ok(rules) => {
                 self.relabeler = Some(filework::Worker::start(filework::Task::Relabel { rules })?);

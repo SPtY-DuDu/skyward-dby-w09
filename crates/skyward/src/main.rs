@@ -499,6 +499,7 @@ fn booted_slot() -> Result<skyward_vab::Slot> {
 fn lp(super_dev: &Path, slot: Option<u32>) -> Result<()> {
     let slot = match slot {
         Some(n) => n,
+        None if std::fs::read_to_string("/skyward/dby-ui").is_ok_and(|s| s.trim() == "DBY-W09") => 0,
         None => booted_slot()?.number(),
     };
     let md = skyward_lp::read(super_dev, slot)?;
@@ -991,7 +992,11 @@ fn identify(path: &Path) -> Result<()> {
             {
                 use skyward_install::image::{named, targets};
                 let name = path.file_name().and_then(|name| name.to_str()).map(named);
-                let logical = skyward_vab::slot_names(booted_slot()?)?;
+                let Some(slot) = skyward_vab::current_slot()? else {
+                    println!("No A/B slots, image flash targets unavailable");
+                    return Ok(());
+                };
+                let logical = skyward_vab::slot_names(slot)?;
                 for target in targets(image.kind, name, Path::new(skyward_block::BY_NAME), &logical)? {
                     println!("for {}, {:?}", target.name, target.place);
                 }
