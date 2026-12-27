@@ -1594,7 +1594,11 @@ impl<'a> Pages<'a> {
         let port_at = Instant::now();
         let mut transfer: Option<Transfer> = None;
         // DBY recovery init already owns the ADB gadget. Start MTP only on request.
-        if cfg.device.codename == "HWDBY" { app.state.file_transfer = false; }
+        if cfg.device.codename == "HWDBY" {
+            app.state.file_transfer = false;
+            app.state.backup = [false, false, false, true, false];
+            app.state.backup_to = Place::Storage;
+        }
         if app.state.file_transfer {
             match Transfer::start(cfg, &info, app.state.zone()) {
                 Ok(t) => transfer = Some(t),
@@ -2889,7 +2893,7 @@ impl Pages<'_> {
         let kept = match &mut self.transfer {
             Some(t) if !t.service.running() => Err(anyhow!("the file transfer service ended")),
             Some(t) => {
-                let offer = self.app.state.data.storage_open() && self.eraser.is_none() && self.installer.is_none();
+                let offer = self.app.state.data.storage_open() && self.eraser.is_none() && self.installer.is_none() && self.backuper.is_none();
                 t.offer(offer, self.app.state.lang).and_then(|()| {
                     if &t.zone != self.app.state.zone() {
                         t.zone = self.app.state.zone().clone();
@@ -3513,6 +3517,9 @@ impl Pages<'_> {
             self.app.report(self.app.state.lang.pick(INSTALL_UNFINISHED), now);
             return Ok(());
         }
+        if self.cfg.device.codename == "HWDBY" && !withhold(&mut self.transfer, &mut self.app, now)? {
+            return Ok(());
+        }
         let into = backups_in(place);
         let there = into.ancestors().find(|p| p.exists()).context("the root is always there")?;
         let ownership = match ownership(there) {
@@ -3552,6 +3559,9 @@ impl Pages<'_> {
         ensure!(self.backuper.is_none(), "a backup or restore is under way already");
         if self.installer.is_some() {
             self.app.report(self.app.state.lang.pick(INSTALL_UNFINISHED), now);
+            return Ok(());
+        }
+        if self.cfg.device.codename == "HWDBY" && !withhold(&mut self.transfer, &mut self.app, now)? {
             return Ok(());
         }
         let task = backup::RestoreTask {

@@ -1865,8 +1865,13 @@ pub fn backup(cx: &Ctx) -> Frame {
         .enumerate()
         .map(|(k, (name, sub))| Row::new(l.pick(*name)).subtitle(sub).trail(Trail::Check(s.backup[k])))
         .collect();
-    let parts = widgets::list(&mut c, t, f, y, &rows);
-    out.extend(hits(&parts.rows, &[0, 1, 2, 3, 4].map(Action::BackupPart)));
+    let dby = i.codename == "HWDBY";
+    let parts = widgets::list(&mut c, t, f, y, if dby { &rows[MEDIA_PART..=MEDIA_PART] } else { &rows });
+    if dby {
+        out.extend(hits(&parts.rows, &[Action::BackupPart(MEDIA_PART)]));
+    } else {
+        out.extend(hits(&parts.rows, &[0, 1, 2, 3, 4].map(Action::BackupPart)));
+    }
     let y = widgets::section(&mut c, t, f, parts.bottom, l.pick(texts::backup::SAVE_TO));
     let storage = match (s.data.storage_open(), i.storage.and_then(|storage| storage.free).map(fmt::gb)) {
         (true, Some(free)) => texts::backup::free(l, free),
@@ -1879,19 +1884,27 @@ pub fn backup(cx: &Ctx) -> Frame {
         Some(UsbDrive::Unreadable(_)) => texts::usb_drive::UNREADABLE,
         None => texts::usb_drive::WANTED,
     });
-    let places = widgets::list(&mut c, t, f, y, &[
+    let destinations = [
         Row::new(place_name(l, Place::Storage)).subtitle(&storage).trail(Trail::Check(s.backup_to == Place::Storage)),
         Row::new(place_name(l, Place::UsbDrive)).subtitle(usb).trail(Trail::Check(s.backup_to == Place::UsbDrive)),
-    ]);
-    out.extend(hits(&places.rows, &[Action::BackupTo(Place::Storage), Action::BackupTo(Place::UsbDrive)]));
+    ];
+    let places = widgets::list(&mut c,t,f,y,if dby { &destinations[..1] } else { &destinations });
+    if !dby {
+        out.extend(hits(&places.rows, &[Action::BackupTo(Place::Storage), Action::BackupTo(Place::UsbDrive)]));
+    }
     let named = name_rows(&mut c, cx, places.bottom, s.backup_name.as_deref(), s.backup_note.as_deref(), &mut out);
     let y = widgets::section(&mut c, t, f, named, l.pick(texts::common::OPTIONS));
-    let options = widgets::list(&mut c, t, f, y, &[
+    let settings = [
         Row::new(l.pick(texts::backup::COMPRESS)).subtitle(l.pick(texts::backup::COMPRESS_NOTE)).trail(Trail::Switch(s.compress)),
         Row::new(l.pick(texts::backup::VERIFY)).subtitle(l.pick(texts::backup::VERIFY_NOTE)).trail(Trail::Switch(s.verify)),
-    ]);
-    out.extend(hits(&options.rows, &[Action::Toggle(Switch::Compress), Action::Toggle(Switch::Verify)]));
-    let y = widgets::footnote(&mut c, t, f, options.bottom, l.pick(texts::backup::NOTE));
+    ];
+    let options = widgets::list(&mut c,t,f,y,if dby { &settings[..1] } else { &settings });
+    let toggles = [Action::Toggle(Switch::Compress), Action::Toggle(Switch::Verify)];
+    out.extend(hits(&options.rows, if dby { &toggles[..1] } else { &toggles }));
+    let note = if !dby { l.pick(texts::backup::NOTE) }
+        else if matches!(l, crate::Lang::Hans) { "自动校验。跳过 Android 和 Skyward 目录。恢复到 Skyward/Restored，不覆盖原文件。" }
+        else { "Verified automatically. Android and Skyward are excluded. Restore to Skyward/Restored without overwriting originals." };
+    let y = widgets::footnote(&mut c, t, f, options.bottom, note);
     let (label, danger) = confirm_label(Confirm::Backup, cx.state);
     let track = widgets::confirm(&mut c, t, f, y + t.m.dp(24.0), label, danger, s.confirm);
     out.push(Hit { rect: track, action: Action::Confirm(Confirm::Backup) });

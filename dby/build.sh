@@ -10,7 +10,7 @@ export AR_aarch64_linux_android="$toolchain/llvm-ar"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" CARGO_PROFILE_RELEASE_OPT_LEVEL=s
 cargo +1.100.0 build --locked --target "$target" --release -p skyward --bin skyward --target-dir target
-cp "target/$target/release/skyward" dby/skyward-v64
+cp "target/$target/release/skyward" dby/skyward-v65
 unset CARGO_PROFILE_RELEASE_OPT_LEVEL
 RUSTFLAGS="-C target-feature=+crt-static" cargo +1.100.0 build -j1 --locked --target "$target" --release -p skyward-system-init --target-dir target/system-init
 cp "target/system-init/$target/release/system-init" dby/system-init

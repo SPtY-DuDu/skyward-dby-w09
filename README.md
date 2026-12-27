@@ -1,8 +1,8 @@
-# Skyward V64 · 华为 MatePad 11（DBY-W09）
+# Skyward V65 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V64 是 DBY-W09 的适配版本号。
+基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V65 是 DBY-W09 的适配版本号。
 
-[下载 V64 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v64/DBY-W09-Skyward-v0.6.1-MHA-v64-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v64/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
+[下载 V65 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v65/DBY-W09-Skyward-v0.6.1-MHA-v65-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v65/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
 
 > **实验版，仅适用于 DBY-W09。** 目标分区为 `recovery_ramdisk`，大小 32 MiB。请先核对型号、分区和回退条件。不要写入 boot、recovery_vendor、super 或其他型号的设备。镜像不包含 AOSP、鸿蒙系统或 6.18 内核。
 
@@ -11,12 +11,41 @@
 | 功能 | 使用方法与边界 |
 | --- | --- |
 | 显示与触控 | USB 接口向右横屏，2560 × 1600、60 Hz。首帧后触控服务需要短暂初始化。设置里的振动强度滑块可触发振动，普通点击可能没有反馈。 |
-| 文件管理 | 进入文件管理后按需挂载内部存储。适配的 AOSP 17 未加密 F2FS 布局支持读写，`/sdcard` 对应 `/data/media/0`。删除和覆盖会直接影响系统中的同一份文件。 |
+| 文件管理 | 从主页进入「解密」挂载内部存储后，再打开文件管理。适配的 AOSP 17 未加密 F2FS 布局支持读写，`/sdcard` 对应 `/data/media/0`。删除和覆盖会直接影响系统中的同一份文件。 |
 | 容量 | 存储总量和已用量按文件系统块数计算，界面使用十进制 GB。系统保留空间、单位换算和不可访问的目录会导致分类之和与总量不同。 |
 | 挂载 | 支持 system、vendor、odm、hw_product，存在 cust 时额外列出。挂载点为 `/mnt/dby-分区名`。只读挂载 ext4 或 EROFS，ext4 禁用日志回放。未知或冲突的签名会被拒绝。 |
 | Fastbootd | 从「重启」进入专页。退出时选「进入 Recovery」，设备会重新启动 Recovery 并重建分区映射。刷 Recovery 本身要用引导程序 Fastboot。 |
 | ADB 与 MTP | ADB 可用于维护，请只连接可信电脑。MTP 默认关闭。设置及 WLAN 变更仅在当前会话生效。 |
-| 不支持或有风险 | 不支持鸿蒙加密内部存储、EDL 菜单或依赖 A/B 槽位的操作。不要把安装、备份恢复、格式化、OTA 和多系统入口当作兼容性保证。 |
+| 不支持或有风险 | 不支持鸿蒙加密内部存储、EDL 菜单或依赖 A/B 槽位的操作。不要把安装、整机备份恢复、格式化、OTA 和多系统入口当作兼容性保证。 |
+
+## V65 · 文件传输、侧载与单槽备份
+
+### Windows 文件传输
+
+1. 先在主页打开「解密」并等待内部存储打开。仅打开文件管理可能仍未挂载。使用本机未加密 AOSP 时不需要输入密码。
+2. 打开「设置」里的文件传输开关。Windows 在「此电脑」中显示 MatePad 11 和内部存储。没有挂载时可能只看到设备，里面没有存储。
+3. 在内部存储根目录或 Download 复制文件。等复制完成再退出，避免同时从 ADB 或本机修改同一文件。MTP 可向可信电脑开放个人文件，用完请关闭。
+
+V65 在新建共享文件时使用内核分配的标签和目录继承的 media_rw 组。新文件权限为 0660，新目录的普通权限为 0770。当系统不允许回填电脑端修改时间时，完整传输的文件保留平板写入时间。无需关闭 SELinux。若目标目录不支持组继承，请先把文件传到内部存储根目录。V64 在创建文件后修改属性可能被系统拒绝，留下的空文件需要从原始文件重新复制。
+
+### ADB 侧载
+
+从 Skyward 进入 ADB 侧载等待页面，运行 `adb devices`。目标应显示为 sideload，这时普通 adb shell 暂时不可用。确认安装包来源、型号与安装要求后才使用 `adb sideload 文件名.zip`。侧载会把包交给安装器，不能用来代替一般文件复制。传输完成只表示设备接收了数据，是否允许安装和最终结果以 Recovery 界面为准。退出后再用 `adb devices` 检查连接。
+
+### ZIP 安装与镜像刷写
+
+- **脚本 ZIP**　在重启前先确认所有要用的文件已有独立副本。关闭挂载页上的逻辑分区开关。仅使用明确适配本机单槽布局的可信安装包，脚本可直接改写分区。通过本地文件或侧载选择后，核对包名和来源再手动确认。开启签名检查时仍需要通过校验。
+- **适配范围**　脚本包使用 META-INF/com/google/android/update-binary。DBY 路径不执行 A/B 切槽、自动重刷 Recovery 或静默安装。支持运行脚本不代表支持任意 ROM、增量 OTA 或修改 super 的脚本。
+- **裸镜像**　图形安装器不会为单槽设备推测目标分区。安装此项目的 .img 请按下方引导程序 Fastboot 流程操作。
+
+### 备份和恢复
+
+DBY-W09 的 V65 仅为已挂载的未加密内部存储提供文件级备份，目标为同一台设备的内部存储。无需选择 A/B 槽位。请勿用于鸿蒙加密目录或跨设备迁移。
+
+- **备份**　进入「备份」，选择内部存储，可开启 LZ4 压缩。按时间在 `/sdcard/Skyward/backups/` 创建新目录。每组备份包含 backup.toml 和所有 media.tar 或 media.tar.lz4 分卷。写入后自动读回校验。跳过内部存储顶层的 Android 和 Skyward 目录。遇到不支持的文件类型或无法读取的目录时会报错。
+- **另存**　可通过 MTP 将整个时间目录复制到电脑上。保留目录名和全部分卷。备份没有额外加密，请妥善保管。恢复出厂设置、格式化或存储故障都可能同时毁掉本机副本。
+- **恢复**　将完整目录放回 backups 下，在恢复页选择对应版本生成的备份。预留解压后的空间。校验通过后提取到 `/sdcard/Skyward/Restored/原备份时间目录/`，不替换正在使用的原文件。需要时再用文件管理器挑选并复制。相同名称的恢复目录已存在时，先将它移到别处。
+- **限制**　备份恢复期间暂时撤回 MTP 存储。只恢复目录结构和普通文件内容，不恢复应用私有数据、系统分区、启动分区、基带、权限、时间戳或安全标签。不要导入来源不明的备份，摘要只能检查内容一致性。
 
 ## 安装前准备
 
@@ -29,9 +58,9 @@
 以下为 PowerShell，命令在镜像所在目录执行。每次检查设备列表只连接一台目标设备。任意命令失败就停止。
 
 ```powershell
-$img = 'DBY-W09-Skyward-v0.6.1-MHA-v64-recovery_ramdisk.img'
+$img = 'DBY-W09-Skyward-v0.6.1-MHA-v65-recovery_ramdisk.img'
 if ((Get-Item -LiteralPath $img).Length -ne 33554432) { throw 'Wrong size' }
-if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne 'e37f21fe92999e0f4540128901d2ea1f254b83c7bf3147faa820df82aea474f9') { throw 'Wrong SHA-256' }
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne 'ea075c59583bf8f0ea5868f20c0570b2dfe8af941325db651770b9d282711a2b') { throw 'Wrong SHA-256' }
 adb devices
 adb reboot bootloader
 ```
@@ -54,7 +83,7 @@ if ($LASTEXITCODE -eq 0) { fastboot reboot recovery }
 ## 使用与排障
 
 - **重启系统**　在 Skyward 主页选择「重启 → 系统」，松开音量键。反复回到 Recovery 时，先核对系统镜像、启动请求和按键状态。不要盲目清空 misc 或格式化 data。
-- **内置存储为空**　先进入文件管理，再检查 `adb shell cat /proc/mounts` 中的 /data 与 /sdcard。文件系统能挂载并不代表加密目录可读。不要用清除数据的方式尝试解密。
+- **内置存储为空**　先进入「解密」，再检查 `adb shell cat /proc/mounts` 中的 /data 与 /sdcard。文件系统能挂载并不代表加密目录可读。不要用清除数据的方式尝试解密。
 - **挂载失败**　核对 `adb shell ls /dev/block/mapper`。AOSP 四项布局没有 cust 属正常现象。进 Fastbootd 前先关闭已打开的挂载开关。
 - **电脑只有 Fastboot 端口**　Fastbootd 工作时 ADB 会暂时退出。用 `fastboot getvar is-userspace` 检查模式。可运行 `python dby/check_fastbootd.py SERIAL --layout aosp` 只读查询，SERIAL 替换为设备序列号，鸿蒙五分区布局用 `--layout harmony`。
 - **回退**　重新进入引导程序 Fastboot 并再次核对分区大小。把下面的文件名换成自己保留的可用镜像。此操作只恢复 Recovery，无法修复其他被改写的分区。
@@ -66,6 +95,7 @@ if ($LASTEXITCODE -eq 0) { fastboot reboot recovery }
 
 ## 版本变化
 
+- V65 修复 MTP 创建空文件，提供单槽内部存储备份和独立目录恢复。
 - V64 自动识别 ext4 与 EROFS，适配 AOSP 四分区列表、单槽元数据读取和 A/B 操作提示。
 - V62–V63 增加未加密 F2FS 内部存储、容量显示及系统重启请求处理。
 - V60–V61 调整 Fastbootd 页面、USB 切换和映射释放，移除 EDL 入口。

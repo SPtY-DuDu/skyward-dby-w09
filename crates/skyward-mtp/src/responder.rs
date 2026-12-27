@@ -425,8 +425,15 @@ impl Responder {
             Received::Done(n) if sending.size != u32::MAX && n != u64::from(sending.size) => {
                 Some(Reply::failed(response::INCOMPLETE_TRANSFER, format!("{n} bytes came of the {} announced", sending.size)))
             }
-            Received::Done(_) => {
+            Received::Done(_received) => {
                 return Some(match sending.modified.map(|at| set_modified(&sending.path, at)) {
+                    // DBY can write media but its recovery domain cannot backdate it.
+                    // Only a completed transfer may retain the kernel timestamp.
+                    #[cfg(target_os = "android")]
+                    Some(Err(e)) if e.kind() == io::ErrorKind::PermissionDenied
+                        && sending.path.starts_with("/sdcard")
+                        && fs::read_to_string("/skyward/dby-ui").is_ok_and(|s| s.trim() == "DBY-W09")
+                        && fs::symlink_metadata(&sending.path).is_ok_and(|m| m.is_file() && m.len() == _received) => Reply::ok(),
                     Some(Err(e)) => Reply::failed(response::GENERAL_ERROR, format!("give {} its time: {e}", sending.path.display())),
                     _ => Reply::ok(),
                 });

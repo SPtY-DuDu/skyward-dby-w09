@@ -513,12 +513,46 @@ pub fn move_into(
 /// Make the folder `path` and each folder it is in that is not there yet,
 /// each new one given what `ownership` says, as a copy into the folder it
 /// is in would be.
+// DBY media files inherit the kernel label and media_rw group at creation.
+// A private fs_struct keeps the creation mask local to this worker.
+#[cfg(target_os = "android")]
+fn dby_shared(into: &Path, ownership: Ownership) -> Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+    if ownership != Ownership::Shared || !into.starts_with("/sdcard")
+        || !fs::read_to_string("/skyward/dby-ui").is_ok_and(|s| s.trim() == "DBY-W09") {
+        return Ok(false);
+    }
+    let root = fs::metadata("/sdcard")?;
+    let folder = fs::metadata(into)?;
+    ensure!(folder.dev() == root.dev() && folder.gid() == 1023 && folder.mode() & 0o2000 != 0,
+        "shared folder does not inherit media_rw");
+    Ok(true)
+}
+
+#[cfg(target_os = "android")]
+fn media_create<T>(make: impl FnOnce() -> std::io::Result<T>) -> Result<T> {
+    struct Mask(libc::mode_t);
+    impl Drop for Mask {
+        fn drop(&mut self) { unsafe { libc::umask(self.0); } }
+    }
+    if unsafe { libc::unshare(libc::CLONE_FS) } != 0 {
+        return Err(std::io::Error::last_os_error()).context("isolate media creation mask");
+    }
+    let _mask = Mask(unsafe { libc::umask(0o007) });
+    Ok(make()?)
+}
+
 pub fn make_folders(path: &Path, ownership: Ownership) -> Result<()> {
     if exists(path)? {
         return Ok(());
     }
     let into = path.parent().filter(|p| !p.as_os_str().is_empty()).with_context(|| format!("{} is in no folder", path.display()))?;
     make_folders(into, ownership)?;
+    #[cfg(target_os = "android")]
+    if dby_shared(into, ownership)? {
+        use std::os::unix::fs::DirBuilderExt;
+        return media_create(|| fs::DirBuilder::new().mode(0o770).create(path));
+    }
     let give = give(into, ownership)?;
     fs::create_dir(path).with_context(|| format!("make {}", path.display()))?;
     given(path, &give, true)
@@ -532,6 +566,12 @@ pub fn make_folders(path: &Path, ownership: Ownership) -> Result<()> {
 pub fn make_folder(into: &Path, name: &str, ownership: Ownership) -> Result<PathBuf> {
     nameable(name)?;
     let path = into.join(name);
+    #[cfg(target_os = "android")]
+    if dby_shared(into, ownership)? {
+        use std::os::unix::fs::DirBuilderExt;
+        media_create(|| fs::DirBuilder::new().mode(0o770).create(&path))?;
+        return Ok(path);
+    }
     let give = give(into, ownership)?;
     match fs::create_dir(&path) {
         Ok(()) => {}
@@ -569,9 +609,20 @@ pub fn read_only(failed: &anyhow::Error) -> bool {
 /// says as a copy into its folder would be, and open it to be written.
 pub fn make_file(path: &Path, ownership: Ownership) -> Result<File> {
     let into = path.parent().filter(|p| !p.as_os_str().is_empty()).with_context(|| format!("{} is in no folder", path.display()))?;
+    #[cfg(target_os = "android")]
+    if dby_shared(into, ownership)? {
+        return media_create(|| OpenOptions::new().write(true).create_new(true).mode(0o660).open(path));
+    }
     let give = give(into, ownership)?;
     let file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(path).with_context(|| format!("make {}", path.display()))?;
-    given(path, &give, false)?;
+    if let Err(error) = given(path, &give, false) {
+        if let (Ok(open), Ok(current)) = (file.metadata(), fs::symlink_metadata(path))
+            && open.dev() == current.dev() && open.ino() == current.ino() && current.len() == 0
+        {
+            let _ = fs::remove_file(path);
+        }
+        return Err(error);
+    }
     Ok(file)
 }
 

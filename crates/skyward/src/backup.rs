@@ -397,7 +397,49 @@ pub fn unread(manifest: &Manifest) -> Vec<Unread> {
 
 /// Make the backup: gives its folder, and what of the phone's files did
 /// not read and so is not in it.
+fn dby_storage(parts: [bool; 5]) -> Result<&'static Path> {
+    ensure!(parts == [false,false,false,true,false], "DBY-W09 仅支持内部存储文件");
+    ensure!(fs::read_to_string("/skyward/dby-ui")?.trim()=="DBY-W09", "wrong device");
+    let root=Path::new("/sdcard");
+    let raw=Path::new("/dev/block/by-name/userdata");
+    let points=mount::points_of(skyward_block::devnum(raw)?)?;
+    ensure!(points.contains(&root.to_path_buf()) && points.contains(&PathBuf::from(DATA)),
+        "请先打开内部存储");
+    use std::os::unix::fs::MetadataExt;
+    let a=fs::metadata(root)?;
+    let b=fs::metadata("/data/media/0")?;
+    ensure!(a.dev()==b.dev() && a.ino()==b.ino() && !Path::new(DATA_KEY).try_exists()?,
+        "DBY requires unencrypted shared storage");
+    for p in ["Skyward","Skyward/backups","Skyward/Restored"] {
+        match fs::symlink_metadata(root.join(p)) {
+            Ok(m) => ensure!(m.is_dir() && m.dev()==a.dev(),"invalid backup directory"),
+            Err(e) if e.kind()==ErrorKind::NotFound => (),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(root)
+}
+
+fn dby_backup(t: BackupTask, tell: &dyn Fn(Event), stop:&AtomicBool) -> Result<(PathBuf,Vec<Unread>)> {
+    let root=dby_storage(t.parts)?;
+    ensure!(t.into==root.join(FOLDER) && t.remount.is_none(),"请选择内部存储作为备份位置");
+    let size=skyward_backup::dby::measure(root,stop)?;
+    if !t.compress {
+        let free=free_bytes(root)?;
+        if free<size { return Err(Refusal::Room{needed:size,free}.into()); }
+    }
+    tell(Event::Plan(vec![("media".into(),size)]));
+    let mut progress=Telling::new(tell,0,size.max(1),false);
+    let manifest=Manifest{format:FORMAT,device:t.device,made:t.made,slot:String::new(),
+        system:t.system,android:t.android,data_key:None,
+        name:t.name.as_deref().and_then(skyward_backup::label),
+        note:t.note.as_deref().and_then(skyward_backup::label),items:vec![]};
+    let path=skyward_backup::dby::save(root,&t.into,&t.stamp,manifest,t.compress,stop,&mut |n|progress.done(n))?;
+    Ok((path,vec![]))
+}
+
 fn backup(t: BackupTask, tell: &dyn Fn(Event), cancel: &AtomicBool) -> Result<(PathBuf, Vec<Unread>)> {
+    if t.device == "HWDBY" { return dby_backup(t,tell,cancel); }
     let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
     let [boot, system, data, media, efs] = t.parts;
     if system {
@@ -579,6 +621,19 @@ fn restore(t: RestoreTask, tell: &dyn Fn(Event), cancel: &AtomicBool) -> Result<
     }
     if let Some(low) = skyward_install::low_charge_now()? {
         return Err(Refusal::LowCharge(low).into());
+    }
+    if t.device == "HWDBY" {
+        let root=dby_storage(t.parts)?;
+        ensure!(t.folder.parent()==Some(root.join(FOLDER).as_path()) && fs::symlink_metadata(&t.folder)?.is_dir(),"invalid backup location");
+        let size=manifest.size();
+        let free=free_bytes(root)?;
+        let needed=manifest.items.first().context("empty archive")?.stored.size;
+        if free<needed { return Err(Refusal::Room{needed,free}.into()); }
+        tell(Event::Plan(vec![("media".into(),needed)]));
+        let mut progress=Telling::new(tell,0,needed.max(size).max(1),false);
+        let stamp=t.folder.file_name().and_then(|s|s.to_str()).context("missing name")?;
+        skyward_backup::dby::restore(&t.folder,&root.join("Skyward/Restored"),stamp,&manifest,cancel,&mut |n|progress.done(n))?;
+        return Ok(vec![]);
     }
     let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
     let mut items: Vec<&Item> = manifest.items.iter().filter(|i| t.parts[index(i.part)]).collect();

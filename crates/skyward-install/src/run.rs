@@ -820,7 +820,9 @@ fn flash_image(ctx: &mut Context, image: &Image, file_name: Option<&str>) -> Res
         }
     }
     let dir = Path::new(skyward_block::BY_NAME);
-    let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+    let Some(slot) = skyward_vab::current_slot()? else {
+        return Ok(Done::Decided(Outcome::Refused(Refusal::NoPartition)));
+    };
     // A super that does not read lists no partition to write into.
     let rooms = skyward_vab::slot_rooms(slot).unwrap_or_else(|e| {
         let _ = kmsg(&format!("install: super lists no logical partitions: {e:#}"));
@@ -964,6 +966,22 @@ fn run_script(ctx: &mut Context, size: u64) -> Result<Done> {
             Ok(Command::Cancel) | Err(_) => return Ok(Done::Decided(Outcome::Cancelled)),
             Ok(other) => bail!("a script waiting to be agreed to was told {other:?}"),
         }
+    }
+    if skyward_vab::current_slot()?.is_none()
+        && fs::read_to_string("/skyward/dby-ui").is_ok_and(|s| s.trim() == "DBY-W09")
+    {
+        // No slot remapping, automatic installs or recovery reflash on DBY.
+        anyhow::ensure!(matches!(ctx.origin, Origin::File | Origin::Computer) && !ctx.options.keep,
+            "DBY requires a manually confirmed script without slot preservation");
+        let mounted = skyward_block::mount::mount_ids()?;
+        anyhow::ensure!(!mounted.iter().any(|(_, p)| p.to_string_lossy().starts_with("/mnt/dby-")),
+            "unmount DBY logical partitions before installing");
+        extract_script()?;
+        shell_at_sbin()?;
+        let ran = run_binary(ctx);
+        clean_up(&mounted, &SlotMaps::default())?;
+        let (code, wipe_cache) = ran?;
+        return Ok(Done::Script { code, wipe_cache });
     }
     let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
     extract_script()?;
