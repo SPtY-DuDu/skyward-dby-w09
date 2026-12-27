@@ -1,10 +1,17 @@
-# Skyward V59 · 华为 MatePad 11（DBY-W09）
+# Skyward V60.1 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/v0.6.1)，移植方法参考 **[xixiaobei-bei 的华为 Mate 9 方案](https://github.com/xixiaobei-bei/skyward-mha/blob/main/PORTING.md)**。V59 是本机适配迭代号。这里提供源码、设备配置和离线打包工具。
+基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/v0.6.1)，移植方法参考 **[xixiaobei-bei 的华为 Mate 9 方案](https://github.com/xixiaobei-bei/skyward-mha/blob/main/PORTING.md)**。V60.1 是本机适配迭代号。这里提供源码、设备配置和离线打包工具。
 
-> **实验版，仅适用于 DBY-W09。早期版本在 HarmonyOS 4.2.0.208 上人工验证过横屏、触控与设置中的振动。V59 验证范围见下文。** 刷包、格式化、解密、备份恢复及其他机型均未验证。界面仍有写入功能。没有提供可直接刷入的镜像。
+> **实验版，仅适用于 DBY-W09。早期版本在 HarmonyOS 4.2.0.208 上人工验证过横屏、触控与设置中的振动。V60.1 验证范围见下文。** 刷包、格式化、解密、备份恢复及其他机型均未验证。界面仍有写入功能。没有提供可直接刷入的镜像。
 
 [制作过程、编译与校验](PORTING.md) · [设备配置](devices/dby-w09-42.toml) · [V38 离线报告](dby/verify-v38.json) · [许可证](LICENSE)
+
+## V60.1 重启与 Fastbootd
+
+- DBY 启动时只接收单独的 `recovery\n--fastboot\n` 请求。保留混合参数、更新和擦除请求。系统重启额外识别实测的空请求尾部残留，V60 通过重启到鸿蒙测试。V60 起启动时尝试把已挂载的 /metadata 恢复只读。
+- V60.1 使用可读的 Android USB 状态节点。端口状态读取失败不会中止页面初始化。返回 Recovery 时跳过 A/B 槽位准备。实机确认 Fastbootd 专页显示、`is-userspace=yes`，返回主页后 fastbootd 停止且 ADB 恢复，/metadata 只读。
+- 仅验证模式切换。Fastbootd 可识别 system 为逻辑分区，但查询其容量失败。V60 中 super 与 recovery_ramdisk 容量查询也失败，电脑端 reboot-recovery 命令不受支持。请用页面的「进入 Recovery」返回。未验证写入。
+- V60 菜单和 ADB 请求 EDL 都返回了 Recovery，未发现新的 9008 端口。V60.1 没有更改 EDL 路径。
 
 ## V59 实机测试
 

@@ -237,10 +237,27 @@ fn main() -> Result<()> {
             let cfg = DeviceConfig::load("/skyward/device.toml")?;
             let _ = std::fs::create_dir_all(skyward_sys::RUN);
             let _ = skyward_sys::keep_log(Path::new(skyward_sys::LOG));
+            let mut first = skyward_ui::app::Screen::Home;
+            if cfg.device.codename == "HWDBY" {
+                if let Err(e) = skyward_vab::metadata_writable(false) {
+                    let _ = skyward_sys::kmsg(&format!("DBY metadata read-only: {e:#}"));
+                }
+                match bcb::take_dby_fastboot(&bcb::misc()) {
+                    Ok(true) => first = skyward_ui::app::Screen::Fastboot,
+                    Ok(false) => {
+                        if skyward_sys::prop("sys.usb.config").as_deref() == Some("fastboot")
+                            && skyward_sys::prop("init.svc.fastbootd").as_deref() == Some("running")
+                        {
+                            first = skyward_ui::app::Screen::Fastboot;
+                        }
+                    }
+                    Err(e) => { let _ = skyward_sys::kmsg(&format!("DBY fastboot request: {e:#}")); }
+                }
+            }
             let kept = settings::read()?;
             return ui::run(&cfg, &cfg.services, Path::new("/skyward/MiSansVF.ttf"),
                 Path::new("/skyward/KirkMono-Regular.ttf"), kept,
-                bcb::Request::default(), skyward_ui::app::Screen::Home, None);
+                bcb::Request::default(), first, None);
         }
         return recovery();
     }

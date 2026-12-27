@@ -260,9 +260,23 @@ fn withhold(transfer: &mut Option<Transfer>, app: &mut App, now: u64) -> Result<
 
 /// Whether the phone's fastbootd runs, as init tells it, and how far a
 /// computer has the port, as the USB controller tells it.
-fn fastboot_status() -> Result<(bool, UsbLink)> {
+fn fastboot_status(dby: bool) -> Result<(bool, UsbLink)> {
     let running = skyward_sys::prop("init.svc.fastbootd").as_deref() == Some("running");
-    Ok((running, usb_link()?))
+    // The DBY recovery domain cannot read the active DWC3 UDC's state.
+    // A status display must never tear down the UI after fastbootd starts.
+    let link = if dby {
+        match fs::read_to_string("/sys/class/android_usb/android0/state") {
+            Ok(state) => match state.trim() {
+                "CONFIGURED" => UsbLink::Connected,
+                "DISCONNECTED" => UsbLink::Unplugged,
+                _ => UsbLink::Connecting,
+            },
+            Err(_) => usb_link().unwrap_or(UsbLink::Connecting),
+        }
+    } else {
+        usb_link()?
+    };
+    Ok((running, link))
 }
 
 /// Light the panel, as on a cable going in or out, when the battery as it
@@ -1591,10 +1605,16 @@ impl<'a> Pages<'a> {
         }
         if fastboot {
             if let Err(e) = skyward_sys::usb::switch("fastboot", USB_TIMEOUT) {
+                if cfg.device.codename == "HWDBY" {
+                    let _ = skyward_sys::usb::switch("adb", USB_TIMEOUT);
+                }
                 skyward_sys::kmsg(&format!("fastbootd has not taken the port: {e:#}"))?;
                 app.report(&format!("{e:#}"), monotonic_ms());
             }
-            let (running, link) = fastboot_status()?;
+            let (running, link) = fastboot_status(cfg.device.codename == "HWDBY")?;
+            if cfg.device.codename == "HWDBY" {
+                let _ = skyward_sys::kmsg(&format!("DBY fastboot page: running={running} link={link:?}"));
+            }
             app.set_fastboot(running, link);
         }
         // The wipe page offers the cache partition where the phone's table has
@@ -1867,7 +1887,7 @@ impl<'a> Pages<'a> {
         self.take_readings(now)?;
         // In fastboot the page follows fastbootd and the cable each second.
         if self.fastboot && self.port_at.elapsed().as_secs() >= 1 {
-            let (running, link) = fastboot_status()?;
+            let (running, link) = fastboot_status(self.cfg.device.codename == "HWDBY")?;
             self.app.set_fastboot(running, link);
             self.port_at = Instant::now();
         }
@@ -3544,12 +3564,17 @@ impl Pages<'_> {
     /// boot.
     fn enter_recovery(&mut self) -> Result<()> {
         skyward_sys::usb::switch(skyward_sys::usb::resting(), USB_TIMEOUT)?;
-        let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
-        crate::prepare(self.cfg, slot)?;
+        if self.cfg.device.codename != "HWDBY" {
+            let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+            crate::prepare(self.cfg, slot)?;
+        }
         self.read_at = Instant::now();
         read_details(self.cfg, &mut self.info, &mut self.unread.details, &mut self.app)?;
         self.fastboot = false;
         self.app.enter_recovery();
+        if self.cfg.device.codename == "HWDBY" {
+            let _ = skyward_sys::kmsg("DBY returned from fastboot to recovery");
+        }
         if let Some(w) = self.systems_worker.as_mut() {
             w.send(systems::Task::Resume);
         }

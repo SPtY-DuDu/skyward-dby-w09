@@ -362,22 +362,46 @@ pub fn clear(misc: &Path) -> Result<()> {
     f.sync_all().with_context(|| format!("sync {}", misc.display()))
 }
 
-/// DBY starts the home screen without consuming Android boot requests. On
-/// explicit system reboot acknowledge only an otherwise empty recovery request.
+/// On explicit system reboot, accept only the two exact idle DBY records
+/// observed after recovery and bootloader -> recovery respectively.
 pub fn clear_plain_recovery(misc: &Path) -> Result<bool> {
+    consume_dby(misc, false)
+}
+
+/// Consume a single fastboot request before switching USB. No general BCB
+/// dispatch: never act on install, rescue, wipe or mixed arguments here.
+pub fn take_dby_fastboot(misc: &Path) -> Result<bool> {
+    consume_dby(misc, true)
+}
+
+fn consume_dby(misc: &Path, fastboot: bool) -> Result<bool> {
     const MARKER: &[u8] = b"boot-recovery";
+    const STALE: &[u8] = b"boot-recovery\0oader";
+    const REQUEST: &[u8] = b"recovery\n--fastboot\n";
     let read_message = |file: &File| -> Result<[u8; SIZE]> {
         let mut raw = [0; SIZE];
         file.read_exact_at(&mut raw, 0).context("read DBY boot request")?;
         Ok(raw)
     };
     let before = read_message(&File::open(misc)?)?;
-    if !before.starts_with(MARKER) || before[MARKER.len()..].iter().any(|&b| b != 0) {
+    let mut expected = [0; SIZE];
+    expected[..MARKER.len()].copy_from_slice(MARKER);
+    let len = if fastboot {
+        let end = RECOVERY.start + REQUEST.len();
+        expected[RECOVERY.start..end].copy_from_slice(REQUEST);
+        end
+    } else if before.starts_with(STALE) {
+        expected[..STALE.len()].copy_from_slice(STALE);
+        STALE.len()
+    } else {
+        MARKER.len()
+    };
+    if before != expected {
         return Ok(false);
     }
     let f = OpenOptions::new().read(true).write(true).open(misc)?;
     ensure!(read_message(&f)? == before, "DBY boot request changed before reboot");
-    f.write_all_at(&[0; MARKER.len()], 0).context("clear DBY boot-recovery marker")?;
+    f.write_all_at(&[0; SIZE][..len], 0).context("clear DBY boot-recovery marker")?;
     f.sync_all()?;
     ensure!(read_message(&f)? == [0; SIZE], "DBY boot request did not clear");
     Ok(true)
@@ -441,8 +465,33 @@ mod tests {
     }
 
     #[test]
+    fn dby_consumes_only_the_single_fastboot_request() {
+        let mut raw = message(b"boot-recovery", b"recovery\n--fastboot\n");
+        raw.extend_from_slice(&[0xa5; 2048]);
+        let path = scratch("dby-fastboot", &raw);
+        assert!(!clear_plain_recovery(&path).unwrap());
+        assert!(take_dby_fastboot(&path).unwrap());
+        raw[..SIZE].fill(0);
+        assert_eq!(std::fs::read(&path).unwrap(), raw);
+        assert!(!take_dby_fastboot(&path).unwrap());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn dby_consumes_exact_bootloader_tail_only_on_system_reboot() {
+        let raw = message(b"boot-recovery\0oader", b"");
+        let path = scratch("dby-tail", &raw);
+        assert!(!take_dby_fastboot(&path).unwrap());
+        assert!(clear_plain_recovery(&path).unwrap());
+        assert_eq!(std::fs::read(&path).unwrap(), vec![0; SIZE]);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn dby_preserves_other_boot_requests() {
         let mut cases = vec![
+            message(b"boot-recovery", b"recovery\n--fastboot\n--wipe_data\n"),
+            message(b"boot-recovery\0oader!", b""),
             message(b"boot-recovery", b"recovery\n--wipe_data\n"),
             message(b"boot-recovery", b"recovery\n--update_package=/cache/a.zip\n"),
             message(b"boot-fastboot", b""),
@@ -456,6 +505,7 @@ mod tests {
         }
         for raw in cases {
             let path = scratch("dby-preserve", &raw);
+            assert!(!take_dby_fastboot(&path).unwrap());
             assert!(!clear_plain_recovery(&path).unwrap());
             assert_eq!(std::fs::read(&path).unwrap(), raw);
             std::fs::remove_file(path).unwrap();

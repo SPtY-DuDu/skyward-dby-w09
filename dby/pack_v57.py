@@ -10,7 +10,7 @@ parser.add_argument('--vendor', type=Path, help='4.2 recovery_vendor (needed for
 parser.add_argument('--stock', required=True, type=Path, help='4.2 recovery_ramdisk')
 parser.add_argument('--bin-dir', type=Path, default=D)
 parser.add_argument('--out', type=Path, default=D.parent/'out')
-parser.add_argument('--variant', choices=['v57','v58','v59'], default='v59')
+parser.add_argument('--variant', choices=['v57','v58','v59','v60','v60.1'], default='v60.1')
 args=parser.parse_args()
 x=args.base.read_bytes()
 require(sha(x) in (PIN,'3fab978d315d2cde3e061b54ca352e6c185e4d3c329b5e6c331e0c606a95dd6a'),'DBY base')
