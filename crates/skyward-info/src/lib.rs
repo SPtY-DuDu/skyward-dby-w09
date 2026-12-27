@@ -117,7 +117,7 @@ pub struct Cpu {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Storage {
-    /// Size of the userdata partition in bytes.
+    /// Filesystem size on mounted DBY, otherwise userdata partition size in bytes.
     pub total: u64,
     /// Free bytes on /data, counted like `File.getFreeSpace()`, while /data
     /// is mounted.
@@ -536,6 +536,11 @@ fn kernel_release() -> Result<String> {
 }
 
 fn storage() -> Result<Storage> {
+    let data = Path::new("/data");
+    if Path::new("/skyward/dby-ui").is_file() && is_mountpoint(data)? {
+        let space = skyward_block::mount::space(data).context("DBY filesystem space")?;
+        return Ok(Storage { total: space.total, free: Some(space.free) });
+    }
     let link = Path::new(skyward_block::BY_NAME).join("userdata");
     let dev = fs::canonicalize(&link).with_context(|| format!("resolve {}", link.display()))?;
     let name = dev.file_name().ok_or_else(|| anyhow!("{} has no device name", dev.display()))?;

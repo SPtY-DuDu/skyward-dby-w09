@@ -362,8 +362,8 @@ pub fn clear(misc: &Path) -> Result<()> {
     f.sync_all().with_context(|| format!("sync {}", misc.display()))
 }
 
-/// On explicit system reboot, accept only the two exact idle DBY records
-/// observed after recovery and bootloader -> recovery respectively.
+/// Acknowledge only known idle recovery records or an exact sideload
+/// request when the user explicitly chooses System. Preserve mixed requests.
 pub fn clear_plain_recovery(misc: &Path) -> Result<bool> {
     consume_dby(misc, false)
 }
@@ -386,9 +386,11 @@ fn consume_dby(misc: &Path, fastboot: bool) -> Result<bool> {
     let before = read_message(&File::open(misc)?)?;
     let mut expected = [0; SIZE];
     expected[..MARKER.len()].copy_from_slice(MARKER);
-    let len = if fastboot {
-        let end = RECOVERY.start + REQUEST.len();
-        expected[RECOVERY.start..end].copy_from_slice(REQUEST);
+    const SIDELOAD: &[u8] = b"recovery\n--sideload\n";
+    let len = if fastboot || before[RECOVERY].starts_with(SIDELOAD) {
+        let request = if fastboot { REQUEST } else { SIDELOAD };
+        let end = RECOVERY.start + request.len();
+        expected[RECOVERY.start..end].copy_from_slice(request);
         end
     } else if before.starts_with(STALE) {
         expected[..STALE.len()].copy_from_slice(STALE);
@@ -488,8 +490,23 @@ mod tests {
     }
 
     #[test]
+    fn dby_sideload_only_on_explicit_system_reboot() {
+        let mut raw = message(b"boot-recovery", b"recovery\n--sideload\n");
+        raw.extend_from_slice(&[0xaa; SIZE]);
+        let path = scratch("dby-sideload", &raw);
+        assert!(!take_dby_fastboot(&path).unwrap());
+        assert_eq!(std::fs::read(&path).unwrap(), raw);
+        assert!(clear_plain_recovery(&path).unwrap());
+        raw[..SIZE].fill(0);
+        assert_eq!(std::fs::read(&path).unwrap(), raw);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn dby_preserves_other_boot_requests() {
         let mut cases = vec![
+            message(b"boot-recovery", b"recovery\n--sideload\n--wipe_data\n"),
+            message(b"boot-recovery", b"recovery\n--sideload_auto_reboot\n"),
             message(b"boot-recovery", b"recovery\n--fastboot\n--wipe_data\n"),
             message(b"boot-recovery\0oader!", b""),
             message(b"boot-recovery", b"recovery\n--wipe_data\n"),

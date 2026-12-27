@@ -2359,6 +2359,7 @@ impl Pages<'_> {
                     if let Some(mounted) = &opening.mounted {
                         log_mounted(mounted)?;
                     }
+                    self.refresh_dby_space();
                     self.closed = opening.closed;
                     show_closed(&mut self.app, &self.closed, now)?;
                     follow_system_zone(&mut self.app, kept_time_zone()?.as_deref(), &self.info)?;
@@ -2777,6 +2778,18 @@ impl Pages<'_> {
         Ok(())
     }
 
+    fn refresh_dby_space(&mut self) {
+        if self.cfg.device.codename == "HWDBY"
+            && skyward_block::mount::is_mount_point(Path::new("/data")).unwrap_or(false)
+            && let Ok(space) = skyward_block::mount::space(Path::new("/data"))
+        {
+            self.info.storage = Some(skyward_info::Storage { total: space.total, free: Some(space.free) });
+            let _ = skyward_sys::kmsg(&format!("DBY data bytes total={} used={} available={}",
+                space.total, space.total.saturating_sub(space.free), space.available));
+            self.app.refresh();
+        }
+    }
+
     /// How opening the data partition, or a user's own files in it, ended.
     fn decrypt_told(&mut self, now: u64) -> Result<()> {
         let Some(ended) = self.decryptor.as_ref().and_then(Decryptor::ended) else { return Ok(()) };
@@ -2786,6 +2799,7 @@ impl Pages<'_> {
                 if let Some(mounted) = &opening.mounted {
                     log_mounted(mounted)?;
                 }
+                self.refresh_dby_space();
                 self.closed = opening.closed;
                 show_closed(&mut self.app, &self.closed, now)?;
                 follow_system_zone(&mut self.app, kept_time_zone()?.as_deref(), &self.info)?;

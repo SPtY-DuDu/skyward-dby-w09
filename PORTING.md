@@ -1,20 +1,27 @@
-# DBY-W09 的 V62 构建
+# DBY-W09 的 V63 构建
 
-按下文相同的工具链和输入准备环境。当前分支的 `bash dby/build.sh` 输出 `dby/skyward-v62` 和 `dby/system-init`。沿用 V57 的打包器，默认读取 V62 程序。选择下列一种底包即可。
+按下文相同的工具链和输入准备环境。当前分支的 `bash dby/build.sh` 输出 `dby/skyward-v63` 和 `dby/system-init`。沿用 V57 的打包器，默认读取 V63 程序。选择下列一种底包即可。
 
 ```sh
 .venv/bin/python dby/pack_v57.py --stock /path/4.2/recovery_ramdisk.img --base /path/v2.img
 .venv/bin/python dby/pack_v57.py --stock /path/4.2/recovery_ramdisk.img --base /path/twrp.img --vendor /path/4.2/recovery_vendor.img
 ```
 
-检查 out/verify-v62.json 和镜像大小。脚本沿用下文的 MHA 打包流程，额外写入 /etc 与 /system/etc 的 cgroups.json、task_profiles.json，初始化 foreground 分组并新建 vendor/build.prop。未包含实验用的开机诊断服务。旧版制作记录和校验值仅适用于 [v38 标签](https://github.com/SPtY-DuDu/skyward-dby-w09/tree/v38)。
+检查 out/verify-v63.json 和镜像大小。脚本沿用下文的 MHA 打包流程，额外写入 /etc 与 /system/etc 的 cgroups.json、task_profiles.json，初始化 foreground 分组并新建 vendor/build.prop。未包含实验用的开机诊断服务。旧版制作记录和校验值仅适用于 [v38 标签](https://github.com/SPtY-DuDu/skyward-dby-w09/tree/v38)。
+
+## V63 实机核对方法
+
+在 DBY-W09 的 AOSP 17 配置上，打开内部存储后核对 /proc/mounts 中 /data 与 /sdcard 均为 F2FS 且含 rw。用新建的临时文件测试 /sdcard/Download 写入和 /data/media/0/Download 读回，核对后删除。不要改动已有文件。
+
+[分类统计检查程序](crates/skyward/examples/dby_measure.rs) 在 Android 目标上复用清除页面的 Measurer，只读取统计值，不执行清除。配置与主程序相同的 NDK 工具链后，执行 `cargo +1.100.0 build --locked --release --target aarch64-linux-android -p skyward --example dby_measure`，在挂载后的 Recovery 运行。检查总已用字节与 statvfs 一致并且媒体或内部存储分类可用。部分受保护分类可能没有数值，程序不会读取或打印文件内容。
 
 ## 离线回归测试
 
 在 Linux 源码根目录运行。挂载页测试需要从相同的 Skyward 上游版本补齐本地预览字体 `resources/fonts/MiSansVF.ttf`，此文件不会打入镜像。测试使用模拟页面和临时文件，不操作真实设备。
 
 ```sh
-cargo +1.100.0 test --locked -p skyward-sys -p skyward-block
+cargo +1.100.0 test --locked -p skyward-sys -p skyward-block -p skyward-info
+cargo +1.100.0 test --locked -p skyward-ui fmt::tests
 cargo +1.100.0 test --locked -p skyward-ui app::mount::tests
 cargo +1.100.0 test --locked -p skyward-ui app::reboot::tests
 ```

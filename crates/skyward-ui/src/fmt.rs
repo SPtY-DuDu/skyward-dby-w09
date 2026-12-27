@@ -50,6 +50,12 @@ pub fn gb(bytes: u64) -> String {
     format!("{:.1}GB", bytes as f64 / 1e9)
 }
 
+/// Mounted filesystem usage in decimal GB, without rounding up to a device SKU.
+pub fn data_usage(s: &Storage) -> Option<String> {
+    let used = s.total.checked_sub(s.free?)?;
+    Some(format!("{}/{}", gb(used), gb(s.total)))
+}
+
 /// `已用/总量` as the stock settings count it: everything that is not free
 /// is used, against the marketed size.
 pub fn storage_used(s: &Storage) -> Option<String> {
@@ -1231,6 +1237,14 @@ mod tests {
     fn ram_rounds_to_module_size() {
         assert_eq!(ram(15_556_972), "16.0 GB");
         assert_eq!(ram(15_472_464), "16.0 GB");
+    }
+
+    #[test]
+    fn dby_space_uses_filesystem_blocks() {
+        let data = Storage { total: 111878124 * 1024, free: Some(110393396 * 1024) };
+        assert_eq!(data_usage(&data).as_deref(), Some("1.5GB/114.6GB"));
+        assert_eq!(data_usage(&Storage { total: 0, free: None }), None);
+        assert_eq!(data_usage(&Storage { total: 1, free: Some(2) }), None);
     }
 
     #[test]

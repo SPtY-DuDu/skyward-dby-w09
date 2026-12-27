@@ -527,32 +527,57 @@ fn measure(logs: &[PathBuf], stop: &AtomicBool, tell: &mut dyn FnMut(Found)) -> 
         return Ok(());
     }
     tell(Found::Size(Step::Data, used(root)?));
-    tell(Found::Modules(!modules()?.is_empty()));
-    tell(Found::Others(reset::other_users(root)?));
-    let mut size = |step: Step, paths: &[PathBuf]| -> Result<()> {
-        tell(Found::Size(step, skyward_files::size(paths, stop)?));
+    // A restricted category is unknown, never zero. Leave deletion,
+    // backup and the shared filesystem walker strict.
+    let dby = Path::new("/skyward/dby-ui").is_file();
+    let mut report = |part: &str, found: Result<Found>| -> Result<()> {
+        match found {
+            Ok(event) => tell(event),
+            Err(e) if dby && e.downcast_ref::<std::io::Error>()
+                .is_some_and(|io| io.kind() == std::io::ErrorKind::PermissionDenied) => {
+                let _ = skyward_sys::kmsg(&format!("DBY size unavailable: {part} (permission denied)"));
+            }
+            Err(e) => return Err(e),
+        }
         Ok(())
+    };
+    report("modules", modules().map(|m| Found::Modules(!m.is_empty())))?;
+    report("users", reset::other_users(root).map(Found::Others))?;
+    let mut size = |step: Step, paths: Result<Vec<PathBuf>>| -> Result<()> {
+        let result = paths.and_then(|p| skyward_files::size(&p, stop)).map(|n| Found::Size(step, n));
+        report(&format!("{step:?}"), result)
     };
     let users = Users::of_the_phone();
     let folders = |all: &[&str]| all.iter().map(PathBuf::from).collect::<Vec<_>>();
-    let modules = modules()?;
-    size(Step::Modules, &modules)?;
-    size(Step::Updates, &[PathBuf::from(UPDATES)])?;
-    size(Step::Logs, &users.logs(logs)?)?;
-    size(Step::SystemCaches, &folders(&SYSTEM_CACHES))?;
-    size(Step::Art, &folders(&ART_CACHES))?;
-    size(Step::Systems, &[PathBuf::from(SYSTEMS)])?;
-    if users.locked()?.is_empty() {
-        size(Step::AppCaches, &users.app_caches()?)?;
-        size(Step::AppData, &users.app_data()?.0)?;
+    size(Step::Modules, modules())?;
+    size(Step::Updates, Ok(vec![PathBuf::from(UPDATES)]))?;
+    size(Step::Logs, users.logs(logs))?;
+    size(Step::SystemCaches, Ok(folders(&SYSTEM_CACHES)))?;
+    size(Step::Art, Ok(folders(&ART_CACHES)))?;
+    size(Step::Systems, Ok(vec![PathBuf::from(SYSTEMS)]))?;
+    match users.locked() {
+        Ok(locked) if locked.is_empty() => {
+            size(Step::AppCaches, users.app_caches())?;
+            size(Step::AppData, users.app_data().map(|p| p.0))?;
+        }
+        Err(e) => size(Step::AppData, Err(e))?,
+        _ => {}
     }
-    if skyward_crypto::fscrypt::unlocked(&users.storage(0))? {
-        size(Step::Storage, &reset::storage(&users.storage, Keeps::Storage)?)?;
+    match skyward_crypto::fscrypt::unlocked(&users.storage(0)) {
+        Ok(true) => size(Step::Storage, reset::storage(&users.storage, Keeps::Storage))?,
+        Err(e) => size(Step::Storage, Err(e))?,
+        _ => {}
     }
-    size(Step::Media, &shared_storage(&users.storage, false)?)?;
-    let sorted = reset::sorted(root, true)?;
-    size(Step::Settings, &sorted.settings)?;
-    size(Step::Apps, &sorted.apps)
+    size(Step::Media, shared_storage(&users.storage, false))?;
+    match reset::sorted(root, true) {
+        Ok(sorted) => {
+            size(Step::Settings, Ok(sorted.settings))?;
+            size(Step::Apps, Ok(sorted.apps))?;
+        }
+        Err(e) => size(Step::Settings, Err(e))?,
+    }
+    if dby { let _ = skyward_sys::kmsg("DBY size scan finished"); }
+    Ok(())
 }
 
 /// The bytes in use on the filesystem mounted at `at`.

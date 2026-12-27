@@ -1,10 +1,18 @@
-# Skyward V62 · 华为 MatePad 11（DBY-W09）
+# Skyward V63 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/v0.6.1)，移植方法参考 **[xixiaobei-bei 的华为 Mate 9 方案](https://github.com/xixiaobei-bei/skyward-mha/blob/main/PORTING.md)**。V62 是本机适配迭代号。这里提供源码、设备配置和离线打包工具。
+基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/v0.6.1)，移植方法参考 **[xixiaobei-bei 的华为 Mate 9 方案](https://github.com/xixiaobei-bei/skyward-mha/blob/main/PORTING.md)**。V63 是本机适配迭代号。这里提供源码、设备配置和离线打包工具。
 
-> **实验版，仅适用于 DBY-W09。早期版本在 HarmonyOS 4.2.0.208 上人工验证过横屏、触控与设置中的振动。V62 验证范围见下文。** 刷包、格式化、解密、备份恢复及其他机型均未验证。界面仍有写入功能。没有提供可直接刷入的镜像。
+> **实验版，仅适用于 DBY-W09。早期版本在 HarmonyOS 4.2.0.208 上人工验证过横屏、触控与设置中的振动。V63 验证范围见下文。** 刷包、格式化、解密、备份恢复及其他机型均未验证。界面仍有写入功能。没有提供可直接刷入的镜像。
 
 [制作过程、编译与校验](PORTING.md) · [设备配置](devices/dby-w09-42.toml) · [V38 离线报告](dby/verify-v38.json) · [许可证](LICENSE)
+
+## V63 · AOSP 17 读写与系统重启
+
+- 仅针对下文 V62 验证过的 DBY-W09 AOSP 17 F2FS 配置，按需读写挂载 `/data`，保留 nosuid、nodev、noexec 和 noatime。使用默认写入屏障，不自动修复或格式化。此改动不支持鸿蒙加密存储。
+- 挂载后按同一文件系统的块数和空闲块计算已用、总量，界面使用十进制 GB。设备规格仍显示标称容量。清理页面遇到禁止访问的分类时跳过该项，继续统计其他分类。没有放宽目录权限。
+- 在 DBY 界面明确选择「重启到系统」时，额外处理只有 `--sideload` 的标准 Recovery 启动请求。其他参数、非空保留字段、更新及擦除指令不会被此规则清除。
+
+**验证范围**　DBY-W09 的 V63 实机分区回读与本地镜像一致。使用主程序的 data 命令挂载后，临时文件跨两个路径写入、读回和清理通过。设备信息的总量和空闲字节数与 statvfs 相符。分类测试在更新目录权限受限时仍返回媒体大小。通过 adb reboot sideload 复现原启动记录后，在 Recovery 用临时测试程序执行与菜单相同的系统重启函数，AOSP 17 正常启动。未人工逐项核对 V63 画面。
 
 ## V62 · AOSP 17 内部存储
 

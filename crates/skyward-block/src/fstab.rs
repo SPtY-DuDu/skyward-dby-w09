@@ -95,13 +95,13 @@ fn dby_entries(text: &str) -> Result<Vec<Entry>> {
     anyhow::ensure!(data.len() == 1, "expected a single DBY userdata entry");
     let e = &data[0];
     // DBY AOSP 17 uses the raw userdata partition. This recovery still
-    // boots Linux 4.19: do not run its repair tool or replay the 6.18 log.
+    // boots Linux 4.19. Use normal F2FS barriers and no automatic repair.
     if e.device == "/dev/block/by-name/userdata" && e.filesystem == "f2fs"
         && e.options == ["noatime", "nosuid", "nodev", "discard", "fsync_mode=nobarrier", "inline_data", "inline_xattr"]
         && e.extras == ["latemount", "wait", "check", "formattable", "quota", "reservedsize=128M"]
     {
         let mut plain = e.clone();
-        plain.options = ["ro", "norecovery", "nosuid", "nodev", "noexec", "noatime"].map(String::from).to_vec();
+        plain.options = ["rw", "nosuid", "nodev", "noexec", "noatime"].map(String::from).to_vec();
         plain.extras = vec!["wait".into()];
         return Ok(vec![plain]);
     }
@@ -113,10 +113,10 @@ fn dby_entries(text: &str) -> Result<Vec<Entry>> {
 }
 
 #[test]
-fn dby_aosp17_read_only() {
+fn dby_aosp17_read_write() {
     let line = "/dev/block/by-name/userdata /data f2fs noatime,nosuid,nodev,discard,fsync_mode=nobarrier,inline_data,inline_xattr latemount,wait,check,formattable,quota,reservedsize=128M";
     let parsed = dby_entries(line).unwrap();
-    assert_eq!(parsed[0].options, ["ro", "norecovery", "nosuid", "nodev", "noexec", "noatime"]);
+    assert_eq!(parsed[0].options, ["rw", "nosuid", "nodev", "noexec", "noatime"]);
     assert_eq!(parsed[0].extras, ["wait"]);
     for bad in [line.replace("userdata", "super"), line.replace("f2fs", "ext4"),
                 format!("{line},fileencryption=ice"), format!("{line},metadata_encryption=aes-256-xts"),

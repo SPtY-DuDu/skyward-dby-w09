@@ -548,7 +548,10 @@ fn about_cards(cx: &Ctx, c: &mut Canvas) -> (Vec<Hit>, f32, f32) {
 
     // The storage leads on to all the specs; where it is not known, the
     // model does.
-    let storage = i.storage.as_ref().map(|s| fmt::storage_used(s).unwrap_or_else(|| fmt::capacity(s.total)));
+    let storage = i.storage.as_ref().map(|s| {
+        let usage = if i.codename == "HWDBY" { fmt::data_usage(s) } else { fmt::storage_used(s) };
+        usage.unwrap_or_else(|| fmt::capacity(s.total))
+    });
     let mut facts = vec![Fact { title: l.pick(texts::specs::MODEL), value: i.model.clone(), link: storage.is_none() }];
     if let Some(storage) = storage {
         facts.push(Fact { title: l.pick(texts::specs::STORAGE), value: storage, link: true });
@@ -666,7 +669,11 @@ pub fn specs(cx: &Ctx) -> Frame {
     }
 
     if let Some(storage) = &i.storage {
-        let total = fmt::capacity(storage.total);
+        let total = if i.codename == "HWDBY" && storage.free.is_some() {
+            fmt::gb(storage.total)
+        } else {
+            fmt::capacity(storage.total)
+        };
         let storage = match storage.free.map(fmt::gb) {
             Some(free) => texts::specs::free_of(l, free, total),
             None => texts::specs::total_unmounted(l, total),
