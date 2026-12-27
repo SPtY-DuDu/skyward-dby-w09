@@ -1,4 +1,4 @@
-# DBY-W09 V65 构建与适配指南
+# DBY-W09 V66 构建与适配指南
 
 仓库提供 DBY-W09 适配源码和打包脚本。只想使用 Recovery 请看 [下载与刷入](README.md)。以下命令在 Linux x86_64 或 WSL2 的仓库根目录执行，生成文件不直接写入平板。
 
@@ -7,7 +7,7 @@
 准备 Git、Python 3.12、venv、Rustup、Android NDK r27d、常用 C/C++ 编译工具和 lz4。首次构建需要联网下载锁定依赖。先解压 NDK，按实际路径设置环境变量。内存较小的设备可保持单任务编译。
 
 ```bash
-git clone --branch v65 https://github.com/SPtY-DuDu/skyward-dby-w09.git
+git clone --branch v66 https://github.com/SPtY-DuDu/skyward-dby-w09.git
 cd skyward-dby-w09
 export ANDROID_NDK_HOME="$HOME/android-ndk-r27d"
 export CARGO_BUILD_JOBS=1
@@ -18,7 +18,7 @@ python3 -m venv .venv
 bash dby/build.sh
 ```
 
-构建脚本选择 Android API 30 的 AArch64 Clang 链接器。主程序输出到 `dby/skyward-v65`，静态初始化程序输出到 `dby/system-init`。打包时这两个文件必须来自相同版本。版本号 V65 与上游 v0.6.1 含义不同。
+构建脚本选择 Android API 30 的 AArch64 Clang 链接器。主程序输出到 `dby/skyward-v66`，静态初始化程序输出到 `dby/system-init`。打包时这两个文件必须来自相同版本。版本号 V66 与上游 v0.6.1 含义不同。
 
 ## 2. 准备原料
 
@@ -40,7 +40,7 @@ bash dby/build.sh
 ```bash
 src="$HOME/dby-input"
 .venv/bin/python dby/pack_v57.py --stock "$src/recovery_ramdisk.img" \
-  --base "$src/twrp.img" --vendor "$src/recovery_vendor.img" --variant v65
+  --base "$src/twrp.img" --vendor "$src/recovery_vendor.img" --variant v66
 ```
 
 **从已匹配的 V2 中间镜像开始**，使用同一原厂头与 v2.img。
@@ -48,7 +48,7 @@ src="$HOME/dby-input"
 ```bash
 src="$HOME/dby-input"
 .venv/bin/python dby/pack_v57.py --stock "$src/recovery_ramdisk.img" \
-  --base "$src/v2.img" --variant v65
+  --base "$src/v2.img" --variant v66
 ```
 
 文件名 pack_v57.py 沿用历史命名。脚本复用 [xixiaobei-bei 的华为打包工具](dby/mha/pack_recovery_huawei.py)，读取 CPIO、替换原界面、保留所需的厂商运行环境，并安装 Skyward 主程序、配置、触控初始化和字体。启动入口是 /sbin/recovery。重新压缩后更新头部并补齐至 32 MiB。
@@ -56,10 +56,10 @@ src="$HOME/dby-input"
 ## 4. 检查输出
 
 ```bash
-img="out/DBY-W09-Skyward-v0.6.1-MHA-v65-recovery_ramdisk.img"
+img="out/DBY-W09-Skyward-v0.6.1-MHA-v66-recovery_ramdisk.img"
 wc -c "$img"
 sha256sum "$img"
-cat out/verify-v65.json
+cat out/verify-v66.json
 ```
 
 预期大小为 33554432 字节。打包器重新读取生成文件，核对文件内容、软链接、ELF 架构和动态符号。JSON 是本地离线校验信息，boot_verified 字段不表示设备是否已启动。编译路径和工具链差异可能改变二进制摘要，Release 的 SHA256SUMS 只用于验证对应的下载文件。

@@ -1073,30 +1073,41 @@ fn show_closed(app: &mut App, closed: &[Closed], now: u64) -> Result<()> {
 /// many entries it holds. An entry gone by the time it is looked at, as
 /// processes in /proc go, is left out.
 fn read_folder(path: &Path) -> Result<Vec<FileRow>> {
-    let gone = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+    use std::io::ErrorKind::{NotFound, PermissionDenied};
+    let unavailable = |e: &std::io::Error| matches!(e.kind(), NotFound | PermissionDenied);
     let mut rows = Vec::new();
+    // A failure opening the selected directory still belongs on the screen.
+    // A protected child does not make its siblings unreadable.
     for entry in fs::read_dir(path).with_context(|| format!("read {}", path.display()))? {
-        let full = entry.with_context(|| format!("read {}", path.display()))?.path();
+        let full = match entry {
+            Ok(item) => item.path(),
+            Err(e) if unavailable(&e) => continue,
+            Err(e) => return Err(e).with_context(|| format!("read {}", path.display())),
+        };
         let meta = match fs::symlink_metadata(&full) {
             Ok(meta) => meta,
-            Err(e) if gone(&e) => continue,
+            Err(e) if unavailable(&e) => continue,
             Err(e) => return Err(e).with_context(|| format!("stat {}", full.display())),
         };
         let kind = if meta.file_type().is_symlink() {
-            let target = fs::read_link(&full).with_context(|| format!("read the link {}", full.display()))?;
+            let target = match fs::read_link(&full) {
+                Ok(target) => target,
+                Err(e) if unavailable(&e) => continue,
+                Err(e) => return Err(e).with_context(|| format!("read the link {}", full.display())),
+            };
             // A link to nothing leads to no folder.
             let folder = match fs::metadata(&full) {
                 Ok(to) => to.is_dir(),
-                Err(e) if gone(&e) => false,
+                Err(e) if unavailable(&e) || e.raw_os_error() == Some(libc::ELOOP) => false,
                 Err(e) => return Err(e).with_context(|| format!("follow {}", full.display())),
             };
             FileKind::Link { target: target.to_string_lossy().into_owned(), folder }
         } else if meta.is_dir() {
             // A folder that may not be read shows that in place of a count.
             let items = match fs::read_dir(&full) {
-                Ok(inside) => Some(inside.count()),
+                Ok(inside) => Some(inside.filter(|entry| entry.is_ok()).count()),
                 Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => None,
-                Err(e) if gone(&e) => continue,
+                Err(e) if unavailable(&e) => continue,
                 Err(e) => return Err(e).with_context(|| format!("read {}", full.display())),
             };
             FileKind::Folder { items }

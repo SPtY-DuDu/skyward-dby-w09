@@ -1,8 +1,8 @@
-# Skyward V65 · 华为 MatePad 11（DBY-W09）
+# Skyward V66 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V65 是 DBY-W09 的适配版本号。
+基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V66 是 DBY-W09 的适配版本号。
 
-[下载 V65 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v65/DBY-W09-Skyward-v0.6.1-MHA-v65-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v65/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
+[下载 V66 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v66/DBY-W09-Skyward-v0.6.1-MHA-v66-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v66/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
 
 > **实验版，仅适用于 DBY-W09。** 目标分区为 `recovery_ramdisk`，大小 32 MiB。请先核对型号、分区和回退条件。不要写入 boot、recovery_vendor、super 或其他型号的设备。镜像不包含 AOSP、鸿蒙系统或 6.18 内核。
 
@@ -17,6 +17,12 @@
 | Fastbootd | 从「重启」进入专页。退出时选「进入 Recovery」，设备会重新启动 Recovery 并重建分区映射。刷 Recovery 本身要用引导程序 Fastboot。 |
 | ADB 与 MTP | ADB 可用于维护，请只连接可信电脑。MTP 默认关闭。设置及 WLAN 变更仅在当前会话生效。 |
 | 不支持或有风险 | 不支持鸿蒙加密内部存储、EDL 菜单或依赖 A/B 槽位的操作。不要把安装、整机备份恢复、格式化、OTA 和多系统入口当作兼容性保证。 |
+
+## V66 · 文件管理
+
+文件管理默认从根目录 `/` 打开。部分系统链接（例如 `/init`）可以查看名称，但 Recovery 无权读取其目标。V66 保留可见链接并跳过无法读取的条目，其他目录仍可浏览。直接进入受保护目录时可能仍提示权限不足。
+
+要管理个人文件，先从主页进入「解密」等待打开内部存储，再到「文件管理」依次选择 sdcard 和 Download。根目录中的 data、system 等目录属于系统环境，不建议在其中改名、删除或修改权限。
 
 ## V65 · 文件传输、侧载与单槽备份
 
@@ -40,7 +46,7 @@ V65 在新建共享文件时使用内核分配的标签和目录继承的 media_
 
 ### 备份和恢复
 
-DBY-W09 的 V65 仅为已挂载的未加密内部存储提供文件级备份，目标为同一台设备的内部存储。无需选择 A/B 槽位。请勿用于鸿蒙加密目录或跨设备迁移。
+DBY-W09 自 V65 起仅为已挂载的未加密内部存储提供文件级备份，目标为同一台设备的内部存储。无需选择 A/B 槽位。请勿用于鸿蒙加密目录或跨设备迁移。
 
 - **备份**　进入「备份」，选择内部存储，可开启 LZ4 压缩。按时间在 `/sdcard/Skyward/backups/` 创建新目录。每组备份包含 backup.toml 和所有 media.tar 或 media.tar.lz4 分卷。写入后自动读回校验。跳过内部存储顶层的 Android 和 Skyward 目录。遇到不支持的文件类型或无法读取的目录时会报错。
 - **另存**　可通过 MTP 将整个时间目录复制到电脑上。保留目录名和全部分卷。备份没有额外加密，请妥善保管。恢复出厂设置、格式化或存储故障都可能同时毁掉本机副本。
@@ -58,9 +64,9 @@ DBY-W09 的 V65 仅为已挂载的未加密内部存储提供文件级备份，�
 以下为 PowerShell，命令在镜像所在目录执行。每次检查设备列表只连接一台目标设备。任意命令失败就停止。
 
 ```powershell
-$img = 'DBY-W09-Skyward-v0.6.1-MHA-v65-recovery_ramdisk.img'
+$img = 'DBY-W09-Skyward-v0.6.1-MHA-v66-recovery_ramdisk.img'
 if ((Get-Item -LiteralPath $img).Length -ne 33554432) { throw 'Wrong size' }
-if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne 'ea075c59583bf8f0ea5868f20c0570b2dfe8af941325db651770b9d282711a2b') { throw 'Wrong SHA-256' }
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne 'a7b0b67ce033b033c49d1dda168580090015ad711aca3d64f2c9612ebd865887') { throw 'Wrong SHA-256' }
 adb devices
 adb reboot bootloader
 ```
@@ -95,6 +101,7 @@ if ($LASTEXITCODE -eq 0) { fastboot reboot recovery }
 
 ## 版本变化
 
+- V66 修复根目录受保护条目导致文件管理无法打开的问题。
 - V65 修复 MTP 创建空文件，提供单槽内部存储备份和独立目录恢复。
 - V64 自动识别 ext4 与 EROFS，适配 AOSP 四分区列表、单槽元数据读取和 A/B 操作提示。
 - V62–V63 增加未加密 F2FS 内部存储、容量显示及系统重启请求处理。
