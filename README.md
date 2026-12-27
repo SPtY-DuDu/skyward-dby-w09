@@ -2,13 +2,19 @@
 
 基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/v0.6.1)，移植方法参考 **[xixiaobei-bei 的华为 Mate 9 方案](https://github.com/xixiaobei-bei/skyward-mha/blob/main/PORTING.md)**。V59 是本机适配迭代号。这里提供源码、设备配置和离线打包工具。
 
-> **实验版，仅在 DBY-W09、HarmonyOS 4.2.0.208 环境验证了启动、横屏、触控与设置中的振动。** 刷包、格式化、解密、备份恢复及其他机型均未验证。界面仍有写入功能。没有提供可直接刷入的镜像。
+> **实验版，仅适用于 DBY-W09。早期版本在 HarmonyOS 4.2.0.208 上人工验证过横屏、触控与设置中的振动。V59 验证范围见下文。** 刷包、格式化、解密、备份恢复及其他机型均未验证。界面仍有写入功能。没有提供可直接刷入的镜像。
 
 [制作过程、编译与校验](PORTING.md) · [设备配置](devices/dby-w09-42.toml) · [V38 离线报告](dby/verify-v38.json) · [许可证](LICENSE)
 
-## V59 本地候选版
+## V59 实机测试
 
-DBY 的设置与无线网络变更只在本次会话生效。V58 实机启动时创建 /metadata/skyward 被拒绝，因此跳过自动保存，不放宽权限。界面重启时跳过面板深度休眠，显示模式、黑帧、唤醒和单个分区的读取错误记录在 /skyward/run/recovery.log。此版本还未实机验证。
+DBY 的设置与无线网络变更只在本次会话生效。V58 实机启动时创建 /metadata/skyward 被拒绝，因此跳过自动保存，不放宽权限。界面重启时跳过面板深度休眠，显示模式、黑帧、唤醒和单个分区的读取错误记录在 /skyward/run/recovery.log。
+
+测试设备使用 4.2 底包与 4.3 super。写入 recovery_ramdisk 后直接启动 Recovery，分区和 /sbin/recovery 的 SHA-256 均与本地构建一致。ADB 可用，日志显示 2560×1600 横屏、60 Hz，aptouch 运行中。启动日志中未再出现自动保存失败。开机约 124 秒后记录到黑帧，背光降至 0，Recovery 和触控服务仍在运行。实际画面、手指触控与息屏后唤醒未人工确认。
+
+[挂载测试程序](crates/skyward-block/examples/dby_mount_test.rs) 使用独立挂载空间和临时 /mnt，调用与界面相同的挂载代码。system、vendor、odm、hw_product、cust 均通过 EROFS 挂载、ro/nodev/nosuid/noexec 标志检查和卸载。测试结束后主挂载空间没有残留。
+
+**已知限制**　V59 跳过自动保存后，启动时已挂载的 /metadata 仍为可写。本次测试手动重新挂为只读并核对了挂载表。此调整只在当前会话生效，镜像尚未自动处理。
 
 ## V58 挂载页修复
 

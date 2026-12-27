@@ -1,4 +1,4 @@
-# DBY-W09 的 V59 候选构建
+# DBY-W09 的 V59 构建
 
 按下文相同的工具链和输入准备环境。当前分支的 `bash dby/build.sh` 输出 `dby/skyward-v59` 和 `dby/system-init`。沿用 V57 的打包器，默认读取 V59 程序。选择下列一种底包即可。
 
