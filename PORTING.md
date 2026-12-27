@@ -1,3 +1,14 @@
+# DBY-W09 的 V57 公开构建
+
+按下文相同的工具链和输入准备环境。当前分支的 `bash dby/build.sh` 输出 `dby/skyward-v57` 和 `dby/system-init`。选择下列一种底包即可。
+
+```sh
+.venv/bin/python dby/pack_v57.py --stock /path/4.2/recovery_ramdisk.img --base /path/v2.img
+.venv/bin/python dby/pack_v57.py --stock /path/4.2/recovery_ramdisk.img --base /path/twrp.img --vendor /path/4.2/recovery_vendor.img
+```
+
+检查 out/verify-v57.json 和镜像大小。脚本沿用下文的 MHA 打包流程，额外写入 /etc 与 /system/etc 的 cgroups.json、task_profiles.json，初始化 foreground 分组并新建 vendor/build.prop。未包含实验用的开机诊断服务。旧版制作记录和校验值仅适用于 [v38 标签](https://github.com/SPtY-DuDu/skyward-dby-w09/tree/v38)。
+
 # DBY-W09 的 V38 制作记录
 
 先读 [来源和限制](README.md)。这里只构建 recovery_ramdisk。主系统、super、内核、recovery_vendor 都不在输出范围内。

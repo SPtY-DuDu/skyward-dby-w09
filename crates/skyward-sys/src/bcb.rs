@@ -362,6 +362,27 @@ pub fn clear(misc: &Path) -> Result<()> {
     f.sync_all().with_context(|| format!("sync {}", misc.display()))
 }
 
+/// DBY starts the home screen without consuming Android boot requests. On
+/// explicit system reboot acknowledge only an otherwise empty recovery request.
+pub fn clear_plain_recovery(misc: &Path) -> Result<bool> {
+    const MARKER: &[u8] = b"boot-recovery";
+    let read_message = |file: &File| -> Result<[u8; SIZE]> {
+        let mut raw = [0; SIZE];
+        file.read_exact_at(&mut raw, 0).context("read DBY boot request")?;
+        Ok(raw)
+    };
+    let before = read_message(&File::open(misc)?)?;
+    if !before.starts_with(MARKER) || before[MARKER.len()..].iter().any(|&b| b != 0) {
+        return Ok(false);
+    }
+    let f = OpenOptions::new().read(true).write(true).open(misc)?;
+    ensure!(read_message(&f)? == before, "DBY boot request changed before reboot");
+    f.write_all_at(&[0; MARKER.len()], 0).context("clear DBY boot-recovery marker")?;
+    f.sync_all()?;
+    ensure!(read_message(&f)? == [0; SIZE], "DBY boot request did not clear");
+    Ok(true)
+}
+
 /// Write `bcb` over the bootloader message in misc, its status and stage
 /// left as they are.
 pub fn write(misc: &Path, bcb: &Bcb) -> Result<()> {
@@ -405,6 +426,40 @@ mod tests {
         raw[..command.len()].copy_from_slice(command);
         raw[RECOVERY.start..RECOVERY.start + recovery.len()].copy_from_slice(recovery);
         raw
+    }
+
+    #[test]
+    fn dby_only_consumes_plain_recovery() {
+        let mut raw = message(b"boot-recovery", b"");
+        raw.extend_from_slice(&[0xa5; 2048]);
+        let path = scratch("dby-plain", &raw);
+        assert!(clear_plain_recovery(&path).unwrap());
+        raw[..13].fill(0);
+        assert_eq!(std::fs::read(&path).unwrap(), raw);
+        assert!(!clear_plain_recovery(&path).unwrap());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn dby_preserves_other_boot_requests() {
+        let mut cases = vec![
+            message(b"boot-recovery", b"recovery\n--wipe_data\n"),
+            message(b"boot-recovery", b"recovery\n--update_package=/cache/a.zip\n"),
+            message(b"boot-fastboot", b""),
+            message(b"boot-rescue", b""),
+            message(b"boot-recovery-extra", b""),
+        ];
+        for offset in [31, 32, 832, SIZE - 1] {
+            let mut raw = message(b"boot-recovery", b"");
+            raw[offset] = 1;
+            cases.push(raw);
+        }
+        for raw in cases {
+            let path = scratch("dby-preserve", &raw);
+            assert!(!clear_plain_recovery(&path).unwrap());
+            assert_eq!(std::fs::read(&path).unwrap(), raw);
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]

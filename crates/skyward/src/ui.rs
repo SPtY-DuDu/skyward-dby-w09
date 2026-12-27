@@ -182,6 +182,9 @@ fn normal_max(max: u32) -> Result<u32> {
 
 /// Leave recovery for the chosen target.
 fn power(target: Target) -> Result<()> {
+    if matches!(target, Target::System) && Path::new("/skyward/dby-ui").is_file() {
+        bcb::clear_plain_recovery(&bcb::misc())?;
+    }
     skyward_sys::power(match target {
         Target::System => Power::System,
         Target::Recovery => Power::Recovery,
@@ -1095,6 +1098,9 @@ fn read_folder(path: &Path) -> Result<Vec<FileRow>> {
     Ok(rows)
 }
 
+#[path = "dby_mount.rs"]
+mod dby_mount;
+
 /// The slot's logical partitions and how each shows now, for the mount page.
 /// A mounted partition is in use when a program holds it, or when one of
 /// `services` this phone's build of the hardware runs is run from it: those
@@ -2004,7 +2010,7 @@ impl<'a> Pages<'a> {
         let mut shown = false;
         if panel.is_some() {
             // A display turned off comes on again with a frame drawn for it.
-            if self.app.take_dirty() || !self.surface.is_on() {
+            if self.app.take_dirty() || self.blanked || !self.surface.is_on() {
                 let t0 = Instant::now();
                 self.app.compose(&mut self.screen, &self.fonts, &self.info, &self.shown_clock, now);
                 self.surface.present(&self.screen)?;
@@ -2041,6 +2047,10 @@ impl<'a> Pages<'a> {
             // Lit, a panel that came on again switches to its fastest
             // refresh.
             self.surface.speed_up()?;
+            self.rested_at = None;
+        } else if self.cfg.device.codename == "HWDBY" {
+            // DBY's DSI panel can stay black after LP/DPMS resume even with
+            // an active CRTC. Keep 60 Hz scanout, a black frame and no light.
             self.rested_at = None;
         } else if self.surface.is_on() {
             // With the backlight off, the panel rests, and the touch
@@ -2179,6 +2189,15 @@ impl<'a> Pages<'a> {
     /// The mount page shows the partitions as they are when it opens and
     /// after each change; why they cannot be read is the page's to say.
     fn mounts(&self) -> Result<Vec<skyward_ui::app::MountRow>, String> {
+        if self.cfg.device.codename == "HWDBY" {
+            return dby_mount::BASES.into_iter().map(|base| {
+                let (point, mounted) = dby_mount::status(base).map_err(|e| format!("{e:#}"))?;
+                eprintln!("DBY mount {base} {point} mounted={mounted}");
+                Ok(skyward_ui::app::MountRow {
+                    base: base.into(), point, mounted, holders: Vec::new(),
+                })
+            }).collect();
+        }
         read_mounts(self.programs).map_err(|e| format!("{e:#}"))
     }
 }
@@ -3128,15 +3147,25 @@ impl Pages<'_> {
             // A partition that will not mount, or is in use, is the
             // page's to report; the recovery carries on.
             Effect::Mount(base) => {
-                let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
-                if let Err(e) = skyward_vab::mount_one(slot, &base) {
+                let result = if self.cfg.device.codename == "HWDBY" {
+                    dby_mount::change(&base, true)
+                } else {
+                    let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+                    skyward_vab::mount_one(slot, &base).map(|_| ())
+                };
+                if let Err(e) = result {
                     self.app.mount_failed(MountFailure { mounting: true, base, detail: format!("{e:#}") });
                 }
                 self.app.set_mounts(self.mounts());
             }
             Effect::Unmount(base) => {
-                let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
-                if let Err(e) = skyward_vab::unmount_one(slot, &base) {
+                let result = if self.cfg.device.codename == "HWDBY" {
+                    dby_mount::change(&base, false)
+                } else {
+                    let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+                    skyward_vab::unmount_one(slot, &base).map(|_| ())
+                };
+                if let Err(e) = result {
                     self.app.mount_failed(MountFailure { mounting: false, base, detail: format!("{e:#}") });
                 }
                 self.app.set_mounts(self.mounts());

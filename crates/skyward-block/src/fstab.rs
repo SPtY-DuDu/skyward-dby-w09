@@ -67,7 +67,48 @@ fn table() -> Result<Vec<Entry>> {
 
 /// What the phone's own table says about `mount_point`.
 pub fn read(mount_point: &str) -> Result<Vec<Entry>> {
-    Ok(table()?.into_iter().filter(|e| e.mount_point == mount_point).collect())
+    let found: Vec<_> = table()?.into_iter().filter(|e| e.mount_point == mount_point).collect();
+    if found.is_empty() && mount_point == "/data"
+        && std::fs::read_to_string("/skyward/dby-ui").as_deref().ok() == Some("DBY-W09\n")
+    {
+        return dby_data();
+    }
+    Ok(found)
+}
+
+// DBY has a single already-mapped vendor partition. The ramdisk's /vendor
+// holds active touch libraries, so never mount over it or assume an A/B slot.
+fn dby_data() -> Result<Vec<Entry>> {
+    use crate::mount;
+    let at = Path::new("/mnt/vendor");
+    anyhow::ensure!(!mount::is_mount_point(at)?, "DBY vendor mount point is in use");
+    anyhow::ensure!(std::fs::read_dir(at)?.next().is_none(), "DBY vendor directory is not empty");
+    let options = ["ro", "nodev", "nosuid", "noexec"].map(String::from);
+    mount::mount(Path::new("/dev/block/mapper/vendor"), at, "erofs", &options)?;
+    let text = std::fs::read_to_string(at.join("etc/fstab.qcom"));
+    mount::umount(at).context("release read-only DBY vendor mount")?;
+    dby_entries(&text.context("read DBY vendor fstab")?)
+}
+
+fn dby_entries(text: &str) -> Result<Vec<Entry>> {
+    let data: Vec<_> = entries(text).into_iter().filter(|e| e.mount_point == "/data").collect();
+    anyhow::ensure!(data.len() == 1, "expected a single DBY userdata entry");
+    let e = &data[0];
+    anyhow::ensure!(e.device == "/dev/block/bootdevice/by-name/userdata"
+        && e.filesystem == "f2fs" && e.extra("fileencryption") == Some("ice")
+        && e.extras.iter().any(|s| s == "wrappedkey")
+        && e.options.iter().any(|s| s == "inlinecrypt"), "unrecognized DBY userdata configuration");
+    Ok(data)
+}
+
+#[test]
+fn dby_vendor_table() {
+    let line = "/dev/block/bootdevice/by-name/userdata /data f2fs noatime,nosuid,nodev,discard,fsync_mode=nobarrier,inline_data,inline_xattr,inlinecrypt wait,check,fileencryption=ice,wrappedkey,checkpoint=fs,quota,reservedsize=128M";
+    assert_eq!(dby_entries(line).unwrap(), entries(line));
+    for bad in ["".to_string(), format!("{line}\n{line}"), line.replace("userdata", "system"),
+        line.replace("wrappedkey", "quota"), line.replace("fileencryption=ice", "defaults")] {
+        assert!(dby_entries(&bad).is_err());
+    }
 }
 
 /// What the phone's own table says about the partition `name`: the first

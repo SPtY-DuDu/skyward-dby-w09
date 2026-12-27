@@ -1,10 +1,17 @@
-# Skyward V38 · 华为 MatePad 11（DBY-W09）
+# Skyward V57 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/v0.6.1)，移植方法参考 **[xixiaobei-bei 的华为 Mate 9 方案](https://github.com/xixiaobei-bei/skyward-mha/blob/main/PORTING.md)**。V38 是本机适配迭代号。这里提供源码、设备配置和离线打包工具。
+基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/v0.6.1)，移植方法参考 **[xixiaobei-bei 的华为 Mate 9 方案](https://github.com/xixiaobei-bei/skyward-mha/blob/main/PORTING.md)**。V57 是本机适配迭代号。这里提供源码、设备配置和离线打包工具。
 
 > **实验版，仅在 DBY-W09、HarmonyOS 4.2.0.208 环境验证了启动、横屏、触控与设置中的振动。** 刷包、格式化、解密、备份恢复及其他机型均未验证。界面仍有写入功能。没有提供可直接刷入的镜像。
 
 [制作过程、编译与校验](PORTING.md) · [设备配置](devices/dby-w09-42.toml) · [V38 离线报告](dby/verify-v38.json) · [许可证](LICENSE)
+
+## V57 公开源码版
+
+- V39 修正息屏后只有背光的问题。DBY 保留 60 Hz 扫描，息屏时显示黑帧并关闭背光，可能增加待机耗电。挂载页直接读取 system、vendor、odm、hw_product、cust 五个无槽位的映射设备，只读挂载至 /mnt/dby-*。唤醒和 system 开关已在开发机上试过。
+- V41 至 V50 在两处部署进程分组配置，指定 recovery 的 VNDK 30。
+- V57 仅在界面选择重启到系统时，确认 misc 前 2048 字节只有 boot-recovery 和零填充才清掉这 13 字节。保留带参数的更新、擦除和救援请求。不能修复刷错的 super。
+- 公开构建移除了开发镜像的启动挂载探针，和实机 V57 镜像不逐字节相同。只做离线校验，未实机启动此构建。鸿蒙 4.3 内部存储解密不受支持。
 
 ## 代码来源与改动范围
 
