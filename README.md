@@ -1,8 +1,8 @@
-# Skyward V66 · 华为 MatePad 11（DBY-W09）
+# Skyward V67 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V66 是 DBY-W09 的适配版本号。
+基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V67 是 DBY-W09 的适配版本号。
 
-[下载 V66 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v66/DBY-W09-Skyward-v0.6.1-MHA-v66-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v66/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
+[下载 V67 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v67/DBY-W09-Skyward-v0.6.1-MHA-v67-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v67/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
 
 > **实验版，仅适用于 DBY-W09。** 目标分区为 `recovery_ramdisk`，大小 32 MiB。请先核对型号、分区和回退条件。不要写入 boot、recovery_vendor、super 或其他型号的设备。镜像不包含 AOSP、鸿蒙系统或 6.18 内核。
 
@@ -17,6 +17,12 @@
 | Fastbootd | 从「重启」进入专页。退出时选「进入 Recovery」，设备会重新启动 Recovery 并重建分区映射。刷 Recovery 本身要用引导程序 Fastboot。 |
 | ADB 与 MTP | ADB 可用于维护，请只连接可信电脑。MTP 默认关闭。设置及 WLAN 变更仅在当前会话生效。 |
 | 不支持或有风险 | 不支持鸿蒙加密内部存储、EDL 菜单或依赖 A/B 槽位的操作。不要把安装、整机备份恢复、格式化、OTA 和多系统入口当作兼容性保证。 |
+
+## V67 · 共享存储文件时间戳
+
+适用于与本机相同的原厂 4.2 recovery_vendor。刷前可在已运行的 Recovery 中用 `adb shell sha256sum /dev/block/by-name/recovery_vendor` 核对，预期为 `6b3e7ed5c6146496a0d7a2de9182f3731ee4840de579e0e53f29c36426241551`。不匹配时请勿刷入，也不要为匹配本版本而覆盖原厂分区。
+
+修复 Recovery 复制共享存储普通文件时无法设置访问时间和修改时间的问题，包括 Python 的 shutil.copy2。SELinux 强制模式保持开启。新增的 setattr 也允许 Recovery 域对这一类型的普通文件进行权限位和属主等属性操作，仍受其他权限检查约束。目录没有新增权限。此变更不保证特定第三方安装包的后续步骤兼容。
 
 ## V66 · 文件管理
 
@@ -64,9 +70,9 @@ DBY-W09 自 V65 起仅为已挂载的未加密内部存储提供文件级备份�
 以下为 PowerShell，命令在镜像所在目录执行。每次检查设备列表只连接一台目标设备。任意命令失败就停止。
 
 ```powershell
-$img = 'DBY-W09-Skyward-v0.6.1-MHA-v66-recovery_ramdisk.img'
+$img = 'DBY-W09-Skyward-v0.6.1-MHA-v67-recovery_ramdisk.img'
 if ((Get-Item -LiteralPath $img).Length -ne 33554432) { throw 'Wrong size' }
-if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne 'a7b0b67ce033b033c49d1dda168580090015ad711aca3d64f2c9612ebd865887') { throw 'Wrong SHA-256' }
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne 'c359545039973606583cdb7785bcc637963ba5131dd554a7fece8dee7120ab6c') { throw 'Wrong SHA-256' }
 adb devices
 adb reboot bootloader
 ```
@@ -101,6 +107,7 @@ if ($LASTEXITCODE -eq 0) { fastboot reboot recovery }
 
 ## 版本变化
 
+- V67 支持设置共享存储普通文件的时间戳。
 - V66 修复根目录受保护条目导致文件管理无法打开的问题。
 - V65 修复 MTP 创建空文件，提供单槽内部存储备份和独立目录恢复。
 - V64 自动识别 ext4 与 EROFS，适配 AOSP 四分区列表、单槽元数据读取和 A/B 操作提示。
