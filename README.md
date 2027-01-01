@@ -1,10 +1,16 @@
-# Skyward V68 · 华为 MatePad 11（DBY-W09）
+# Skyward V69 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.6.1](https://github.com/kirklin/skyward/tree/fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V68 是 DBY-W09 的适配版本号。
+基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V69 是 DBY-W09 的适配版本号。
 
-[下载 V68 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v68/DBY-W09-Skyward-v0.6.1-MHA-v68-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v68/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
+[下载 V69 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v69/DBY-W09-Skyward-v0.7.0-MHA-v69-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v69/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
 
 > **实验版，仅适用于 DBY-W09。** 目标分区为 `recovery_ramdisk`，大小 32 MiB。请先核对型号、分区和回退条件。不要写入 boot、recovery_vendor、super 或其他型号的设备。镜像不包含 AOSP、鸿蒙系统或 6.18 内核。
+
+## V69 的变化
+
+同步 [Skyward v0.7.0](https://github.com/kirklin/skyward/releases/tag/v0.7.0)。文件管理器可以在部分条目无权访问时继续列出其他文件。新版编辑器增加编码处理、搜索和语法高亮。终端附带精简的 ICU 库，用于识别中文字符宽度和可打印字符。上游还修复了备份中含换行的扩展属性可能导致恢复失败的问题。
+
+保留 DBY 横屏、单槽分区映射、共享存储目录属性权限和手动 MTP 开关。升级 Recovery 不会改变原系统的加密状态。若需要退回旧版，请使用 [V68 对应镜像及校验值](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/tag/v68)，按下文相同方式只写 recovery_ramdisk。
 
 ## 功能和限制
 
@@ -70,9 +76,9 @@ DBY-W09 自 V65 起仅为已挂载的未加密内部存储提供文件级备份�
 以下为 PowerShell，命令在镜像所在目录执行。每次检查设备列表只连接一台目标设备。任意命令失败就停止。
 
 ```powershell
-$img = 'DBY-W09-Skyward-v0.6.1-MHA-v68-recovery_ramdisk.img'
+$img = 'DBY-W09-Skyward-v0.7.0-MHA-v69-recovery_ramdisk.img'
 if ((Get-Item -LiteralPath $img).Length -ne 33554432) { throw 'Wrong size' }
-if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne '286d1b6d0d57df53b1419caf9053350c6b19f4a7ccbd25b1e7849a33cf71dcc2') { throw 'Wrong SHA-256' }
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne 'dcaf53dfa8f2440f8f8adb62154a5d1072e0e921d4894ea24043f39172c5f0cb') { throw 'Wrong SHA-256' }
 adb devices
 adb reboot bootloader
 ```
@@ -108,6 +114,7 @@ if ($LASTEXITCODE -eq 0) { fastboot reboot recovery }
 ## 版本变化
 
 - V68 支持共享存储目录属性写入。
+- V69 同步 v0.7.0 并加入终端字符宽度支持。
 - V67 支持设置共享存储普通文件的时间戳。
 - V66 修复根目录受保护条目导致文件管理无法打开的问题。
 - V65 修复 MTP 创建空文件，提供单槽内部存储备份和独立目录恢复。
@@ -120,9 +127,9 @@ if ($LASTEXITCODE -eq 0) { fastboot reboot recovery }
 
 | 来源 | 本项目如何使用 |
 | --- | --- |
-| [kirklin 和 Skyward 贡献者](https://github.com/kirklin/skyward/tree/fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745) | Rust 工作区、Recovery UI、工具及基础设备框架。首个提交保留编译所需源码，省略上游设备测试数据集 described、预览用 MiSans、幻灯片和 CI。完整上游测试需从同一版本补齐资源。 |
+| [kirklin 和 Skyward 贡献者](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e) | Rust 工作区、Recovery UI、工具及基础设备框架。首个提交保留编译所需源码，省略上游设备测试数据集 described、预览用 MiSans、幻灯片和 CI。完整上游测试需从同一版本补齐资源。 |
 | [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha) | [华为打包脚本](https://github.com/xixiaobei-bei/skyward-mha/blob/3d74ada222bdd72a9a080403dd92e7de2e2bc8e4/tools/pack_recovery_huawei.py) 原样收录于 [dby/mha](dby/mha/pack_recovery_huawei.py)，调用其 CPIO 读写、文件替换、命令链接等函数。移植了 [framebuffer 实现](https://github.com/xixiaobei-bei/skyward-mha/blob/3d74ada222bdd72a9a080403dd92e7de2e2bc8e4/crates/skyward-ui/src/surface.rs)，参考其 UI 后端选择与移除 TWRP 界面的做法。 |
-| [Winkmoon](https://github.com/Winkmoon) | Mate 9 作者在 PORTING.md 中注明其上游分支来自 Winkmoon。DBY 代码直接以 kirklin 的 v0.6.1 为基线。 |
+| [Winkmoon](https://github.com/Winkmoon) | Mate 9 作者在 PORTING.md 中注明其上游分支来自 Winkmoon。DBY 代码直接以 kirklin 的 v0.7.0 为基线。 |
 | DBY-W09 适配 | 高通 DRM 60 Hz、USB 向右横屏、Protocol A 输入转换、首帧后重启触控服务、振动节点、4.2 原厂头与本机 ramdisk 组合。未使用 Mate 9 镜像或麒麟设备配置。 |
 
 项目源码沿用上游 [AGPL-3.0-or-later](LICENSE)。KirkMono 保留 [OFL 声明](resources/fonts/KirkMono-OFL.txt)。成品镜像还包含原 Recovery 的文泉驿字体、厂商库和初始化组件，这些第三方内容各自沿用原有许可。原机 TWRP 底包作者尚未核实，文件指纹见 [构建说明](PORTING.md)。本仓库不提供第三方闭源组件的源码、原始固件包、个人备份或设备日志。

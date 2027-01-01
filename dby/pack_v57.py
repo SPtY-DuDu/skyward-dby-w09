@@ -10,7 +10,7 @@ parser.add_argument('--vendor', type=Path, help='4.2 recovery_vendor (needed for
 parser.add_argument('--stock', required=True, type=Path, help='4.2 recovery_ramdisk')
 parser.add_argument('--bin-dir', type=Path, default=D)
 parser.add_argument('--out', type=Path, default=D.parent/'out')
-parser.add_argument('--variant', choices=['v57','v58','v59','v60','v60.1','v61','v62','v63','v64','v65','v66','v67','v68'], default='v68')
+parser.add_argument('--variant', choices=['v57','v58','v59','v60','v60.1','v61','v62','v63','v64','v65','v66','v67','v68','v69'], default='v69')
 args=parser.parse_args()
 x=args.base.read_bytes()
 require(sha(x) in (PIN,'3fab978d315d2cde3e061b54ca352e6c185e4d3c329b5e6c331e0c606a95dd6a'),'DBY base')
@@ -107,11 +107,16 @@ for key,path in roots.items():
 rc.data+=('\n'.join(lines)+'\n').encode()
 require(mha.find(es,'vendor/build.prop') is None,'unexpected vendor properties')
 files['vendor/build.prop']=b'ro.vndk.version=30\n'
-if args.variant in ('v67','v68'):
+if args.variant == 'v69':
+ icu='system/lib64/libicu.so'
+ if mha.find(es,icu) is None:
+  files[icu]=(args.bin_dir/'libicu.so').read_bytes()
+  require(ELFFile(io.BytesIO(files[icu])).header.e_machine=='EM_AARCH64','ICU architecture')
+if args.variant in ('v67','v68','v69'):
  from media_policy import build
- require(args.vendor is not None,'V67/V68 require --vendor recovery_vendor.img')
+ require(args.vendor is not None,'V67 and later require --vendor recovery_vendor.img')
  init_entry=mha.find(es,'system/bin/init')
- files['dbysepol'],init_entry.data=build(args.vendor.read_bytes(),VENDOR,mha.parse_cpio,init_entry.data,directories=args.variant=="v68")
+ files['dbysepol'],init_entry.data=build(args.vendor.read_bytes(),VENDOR,mha.parse_cpio,init_entry.data,directories=args.variant in ("v68","v69"))
 for k,b in files.items():mha.replace_or_add(es,k,0o755 if k in ('sbin/recovery','skyward/system-init') else 0o644,b)
 mha.add_link(es,'skyward/MiSansVF.ttf','/skyward/wqy-microhei.ttf')
 for k in ['system/bin/recovery',*mha.COMMANDS]:mha.add_link(es,k,'/sbin/recovery')
@@ -141,9 +146,10 @@ def check(y):
  return symbols(table)
 libs=check(y)
 args.out.mkdir(parents=True,exist_ok=True)
-out=args.out/f'DBY-W09-Skyward-v0.6.1-MHA-{args.variant}-recovery_ramdisk.img'
+version,source=('v0.7.0','5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e') if args.variant=='v69' else ('v0.6.1','fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745')
+out=args.out/f'DBY-W09-Skyward-{version}-MHA-{args.variant}-recovery_ramdisk.img'
 out.write_bytes(y)
 require(sha(out.read_bytes())==sha(y),'disk')
-report=dict(variant=args.variant,version='v0.6.1',source='fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745',sha256=sha(y),stock=sha(stock),size=len(y),payload=len(z),spare=len(y)-align(len(z)+2048,2048),entries=len(es),libs=libs,program=sha(program),system_init=sha(init),boot_verified=False)
+report=dict(variant=args.variant,version=version,source=source,sha256=sha(y),stock=sha(stock),size=len(y),payload=len(z),spare=len(y)-align(len(z)+2048,2048),entries=len(es),libs=libs,program=sha(program),system_init=sha(init),boot_verified=False)
 (args.out/f'verify-{args.variant}.json').write_text(json.dumps(report,indent=2))
 print(report)
