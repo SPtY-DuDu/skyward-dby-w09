@@ -1,18 +1,20 @@
-# Skyward V72 · 华为 MatePad 11（DBY-W09）
+# Skyward V73 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V72 是 DBY-W09 的适配版本号。
+基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V73 是 DBY-W09 的适配版本号。
 
-[下载 V72 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v72/DBY-W09-Skyward-v0.7.0-MHA-v72-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v72/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
+[下载 V73 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v73/DBY-W09-Skyward-v0.7.0-MHA-v73-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v73/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
 
 > **实验版，仅适用于 DBY-W09。** 目标分区为 `recovery_ramdisk`，大小 32 MiB。请先核对型号、分区和回退条件。不要写入 boot、recovery_vendor、super 或其他型号的设备。镜像不包含 AOSP、鸿蒙系统或 6.18 内核。
 
-## V72 · 无线网络
+## V73 · WLAN 和设置
 
-在设置中打开 WLAN，等待热点列表出现，选择 WPA2 个人网络并输入密码。首次开启会加载原厂固件，通常需要数秒。网络设置仅在本次 Recovery 会话有效。关闭 WLAN 或重启会断开连接。
+打开设置里的 WLAN，选择可信的个人网络。支持 WPA2-PSK、WPA3-SAE 及二者的混合模式。纯 WPA3 需要管理帧保护。连接成功后等几秒再重启。保留 WLAN 开关开启，下次正常启动 Recovery 时会优先连接最近使用且安全模式相同的已保存网络。更换路由器安全模式后请手动选择网络。关闭开关可停止自动连接，忘记网络可移除对应记录。
 
-当前适配以 WPA2-PSK 为主。不支持 WPA3-SAE、企业认证和需要浏览器登录的网络。WPA2/WPA3 混合热点可能无法加入。联网状态依赖 HTTP 204 探测，网络拦截探测请求时可能显示离线。Recovery 下请使用可信网络，避免从不可信来源下载安装包。
+**隐私提示**　设置和网络记录保存在独立 cache 分区的 `/cache/recovery/skyward`。文件仅 root 可读写，密码没有硬件加密。可获得 Recovery root 或读取分区的人也可能读到密码。请只连接可信电脑，转交设备前忘记网络。单独清除 data 不保证清除 cache。清除 cache 会删除已保存的设置和密码。
 
-[无线功能原理和编译说明](dby/wifi/README.md) · [无线组件源码、许可证和构建依赖](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v72/DBY-W09-v72-wifi-sources.zip)
+首次开启要加载原厂固件。网络列表、认证及联网状态是不同阶段。联网状态使用 HTTP 204 探测，拦截探测请求的网络可能显示离线。企业认证与网页认证不在本版适配范围内。不同路由器和原厂无线固件的 WPA3 兼容性可能有差异。
+
+[无线功能原理和编译说明](dby/wifi/README.md) · [无线组件源码、许可证和构建依赖](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v73/DBY-W09-v73-wifi-sources.zip)
 
 ## V71 · Fastbootd 逻辑分区刷写
 
@@ -30,7 +32,7 @@ fastboot getvar partition-size:vendor
 
 ## V70 单槽 IMG 安装
 
-首次从 V69 或更早版本升级到 V72，请用本文的引导程序 Fastboot 步骤。已经运行 V70 或 V71 时，可直接安装本项目同格式的完整 Recovery 镜像。
+首次从 V69 或更早版本升级到 V73，请用本文的引导程序 Fastboot 步骤。已经运行 V70 至 V72 时，可直接安装本项目同格式的完整 Recovery 镜像。
 
 1. 从可信 Release 下载镜像，先在电脑比对 SHA-256。把已核对的文件复制到内部存储 Download。关闭 MTP，并确保电量充足。
 2. 在「安装」中选择该 IMG，等待读取镜像。列表会显示物理分区和 super 内的逻辑分区。刷本项目时，必须看到 `recovery_ramdisk` 被自动选中，且滑块也写着该名称。若未匹配，请取消。不要选择 `recovery`、`boot` 或 `super`。
@@ -58,7 +60,7 @@ fastboot getvar partition-size:vendor
 | 容量 | 存储总量和已用量按文件系统块数计算，界面使用十进制 GB。系统保留空间、单位换算和不可访问的目录会导致分类之和与总量不同。 |
 | 挂载 | 支持 system、vendor、odm、hw_product，存在 cust 时额外列出。挂载点为 `/mnt/dby-分区名`。只读挂载 ext4 或 EROFS，ext4 禁用日志回放。未知或冲突的签名会被拒绝。 |
 | Fastbootd | 从「重启」进入专页。退出时选「进入 Recovery」，设备会重新启动 Recovery 并重建分区映射。刷 Recovery 本身要用引导程序 Fastboot。 |
-| ADB 与 MTP | ADB 可用于维护，请只连接可信电脑。MTP 默认关闭。设置及 WLAN 变更仅在当前会话生效。 |
+| ADB 与 MTP | ADB 可用于维护，请只连接可信电脑。MTP 每次启动仍默认关闭。 |
 | 不支持或有风险 | 不支持鸿蒙加密内部存储、EDL 菜单或依赖 A/B 槽位的操作。不要把安装、整机备份恢复、格式化、OTA 和多系统入口当作兼容性保证。 |
 
 ## V67 · 共享存储文件时间戳
@@ -113,7 +115,7 @@ DBY-W09 自 V65 起仅为已挂载的未加密内部存储提供文件级备份�
 以下为 PowerShell，命令在镜像所在目录执行。每次检查设备列表只连接一台目标设备。任意命令失败就停止。
 
 ```powershell
-$img = 'DBY-W09-Skyward-v0.7.0-MHA-v72-recovery_ramdisk.img'
+$img = 'DBY-W09-Skyward-v0.7.0-MHA-v73-recovery_ramdisk.img'
 if ((Get-Item -LiteralPath $img).Length -ne 33554432) { throw 'Wrong size' }
 if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne 'dbf58de771c3f00adf8b2a5081b4608f3e47dcf14763c47b76793c3fbdbaac70') { throw 'Wrong SHA-256' }
 adb devices
@@ -153,6 +155,7 @@ if ($LASTEXITCODE -eq 0) { fastboot reboot recovery }
 - V68 支持共享存储目录属性写入。
 - V69 同步 v0.7.0 并加入终端字符宽度支持。
 - V70 增加单槽 recovery_ramdisk 镜像安装。
+- V73 加入 WPA3 个人网络、保存设置和自动连接。
 - V72 加入 WLAN，流量统计失败时保持网络连接。
 - V71 适配 Fastbootd 逻辑分区容量和对齐。
 - V67 支持设置共享存储普通文件的时间戳。

@@ -443,8 +443,10 @@ mod tests {
         let mut app = App::new(Screen::Home, W, H, PPD);
         app.state.wlan = Some(Wlan::default());
         app.wlan_joined(kept("Home", "home-password"));
-        app.wlan_joined(Saved { hidden: true, ..kept("Office", "office-password") });
+        app.wlan_joined(Saved { security: Security::PskSae, hidden: true, ..kept("Office", "office-password") });
         assert!(app.set_wlan(on(&[]), 0).is_empty(), "nothing is found yet");
+        let changed = [network("Office", -40, Security::Psk)];
+        assert!(app.set_wlan(on(&changed), 0).is_empty(), "a changed security mode needs manual selection");
         let near = [network("Cafe", -30, Security::Open), network("Home", -40, Security::Psk)];
         assert_eq!(app.set_wlan(on(&near), 0), vec![join("Home", Security::Psk, "home-password", false)], "the office, joined last, is out of range");
         let all = [near[0].clone(), near[1].clone(), network("Office", -60, Security::PskSae)];

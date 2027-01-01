@@ -27,6 +27,9 @@ files = {
     "skyward/device.toml": profile + (here / "wlan.toml").read_bytes(),
 }
 require(b"/skyward/wifi-start.sh" in files["sbin/recovery"], "missing Wi-Fi integration")
+require(b"/cache/recovery/skyward" in files["sbin/recovery"], "missing persistent settings")
+require(b"sae_pwe=2" in files["sbin/recovery"], "missing SAE configuration")
+require(b"sae_password" in files["sbin/dby-wpa"], "missing SAE support")
 for name, blob in files.items():
     if name.startswith("sbin/"):
         elf = ELFFile(io.BytesIO(blob))
@@ -40,7 +43,7 @@ for entry in entries:
         ino += 1
         entry.ino = ino
 cpio = mha.write_cpio(entries)
-payload = gzip.compress(cpio, compresslevel=7, mtime=0)
+payload = gzip.compress(cpio, compresslevel=9, mtime=0)
 head = bytearray(base[:2048])
 head[16:20] = le(len(payload))
 head[576:608] = hashlib.sha1(le(0) + payload + le(len(payload)) + le(0)).digest().ljust(32, b"\0")
@@ -53,7 +56,7 @@ for name, blob in files.items():
     require(table[name][3] == blob, name)
 table["skyward/skyward"] = table["sbin/recovery"]
 symbols(table)
-out = args.binaries / "DBY-W09-Skyward-v0.7.0-MHA-v72-recovery_ramdisk.img"
+out = args.binaries / "DBY-W09-Skyward-v0.7.0-MHA-v73-recovery_ramdisk.img"
 out.write_bytes(image)
 require(sha(out.read_bytes()) == sha(image), "image readback")
 print(out, sha(image), "free:", len(base) - len(payload) - len(head))

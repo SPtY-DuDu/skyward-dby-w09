@@ -327,7 +327,7 @@ impl Station {
                 self.trying = match self.join(&with) {
                     Ok(()) => Some(with),
                     Err(e) => {
-                        let _ = skyward_sys::kmsg(&format!("joining {} failed: {e:#}", joined.name));
+                        let _ = skyward_sys::kmsg(&format!("WLAN join failed: {e:#}"));
                         joined.stage = Stage::Failed;
                         None
                     }
@@ -795,9 +795,10 @@ fn bring_up(cfg: &Config, modules: &[PathBuf]) -> Result<()> {
 
 /// Whether what was answered says the interface is there but not ready to
 /// be taken up yet: busy, from the driver, or no such device, from the
-/// kernel that is still putting it on its list.
+/// kernel that is still putting it on its list. DBY also returns EAGAIN
+/// briefly while the firmware initializes during a cold boot.
 fn still_coming_up(e: &anyhow::Error) -> bool {
-    e.chain().filter_map(|c| c.downcast_ref::<std::io::Error>()).any(|io| matches!(io.raw_os_error(), Some(libc::EBUSY | libc::ENODEV)))
+    e.chain().filter_map(|c| c.downcast_ref::<std::io::Error>()).any(|io| matches!(io.raw_os_error(), Some(libc::EBUSY | libc::ENODEV | libc::EAGAIN)))
 }
 
 /// Put a file the driver asks for where the firmware loader looks. One the
@@ -839,7 +840,7 @@ fn start_supplicant(cfg: &Config, libraries: Option<&Path>) -> Result<Child> {
     fs::set_permissions(&sockets, fs::Permissions::from_mode(0o770)).with_context(|| format!("keep {} to the supplicant", sockets.display()))?;
     let settings = home.join("wpa_supplicant.conf");
     let options = if cfg.supplicant == "/sbin/dby-wpa" {
-        ""
+        "pmf=1\nsae_pwe=2\n"
     } else {
         "update_config=0\np2p_disabled=1\npmf=1\nsae_pwe=2\n"
     };

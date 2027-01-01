@@ -140,7 +140,7 @@ impl SavedNetworks {
     /// the one joined last of those kept, but for the ones `left`, which
     /// are not joined again by themselves.
     pub fn pick<'a>(&'a self, found: &'a [Network], left: &[Vec<u8>]) -> Option<(&'a Saved, &'a Network)> {
-        self.networks.iter().filter(|n| !left.contains(&n.ssid)).find_map(|n| found.iter().find(|f| f.ssid == n.ssid && n.fits(f.security)).map(|f| (n, f)))
+        self.networks.iter().filter(|n| !left.contains(&n.ssid)).find_map(|n| found.iter().find(|f| f.ssid == n.ssid && n.security == f.security && n.fits(f.security)).map(|f| (n, f)))
     }
 
     /// The names of the networks kept that hide theirs, which a scan has
@@ -256,7 +256,11 @@ mod tests {
         assert_eq!(picked(&all, &[found(b"Stranger", Security::Open)], &[]), None, "none kept is in range");
         assert_eq!(picked(&all, &[], &[]), None, "nothing found yet");
         let twin = [found(b"Office", Security::Open), found(b"Cafe", Security::Owe)];
-        assert_eq!(picked(&all, &twin, &[]), Some(("Cafe".into(), Security::Owe)), "a network that took a password is not joined open");
+        assert_eq!(picked(&all, &twin, &[]), None, "automatic joins require the original security mode");
+        let sae = kept(&[saved(b"Lab", Security::Sae, "example-password")]);
+        assert!(sae.pick(&[found(b"Lab", Security::Psk)], &[]).is_none());
+        assert!(sae.pick(&[found(b"Lab", Security::PskSae)], &[]).is_none());
+        assert!(sae.pick(&[found(b"Lab", Security::Sae)], &[]).is_some());
         let mut again = all.clone();
         again.remember(saved(b"Cafe", Security::Open, ""));
         assert_eq!(picked(&again, &range, &[]), Some(("Cafe".into(), Security::Open)), "joined again, it comes first");

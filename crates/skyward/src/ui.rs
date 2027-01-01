@@ -1523,7 +1523,6 @@ impl<'a> Pages<'a> {
         }
         if cfg.device.codename == "HWDBY" {
             let _ = skyward_sys::kmsg(&format!("DBY display {w}x{h}: {}", surface.describe()));
-            let _ = skyward_sys::kmsg("DBY settings and WLAN changes are session-only");
         }
         eprintln!("display {}", surface.describe());
         let inputs = Inputs::open(w, h, cfg.touch.writes.clone())?;
@@ -2691,12 +2690,22 @@ impl Pages<'_> {
     fn wlan_told(&mut self, now: u64) -> Result<()> {
         if let Some(said) = self.wlan.as_ref().map(wlan::Worker::told) {
             for network in said.joined {
-                skyward_sys::kmsg(&format!("joined {}, which is kept", network.name()))?;
+                skyward_sys::kmsg("WLAN authenticated")?;
                 self.app.wlan_joined(network);
             }
             // With no network chosen, the pages ask for one kept to be
             // joined.
             if let Some(w) = said.wlan {
+                if self.cfg.device.codename == "HWDBY"
+                    && let Some(j) = &w.joined
+                    && let skyward_net::wlan::Stage::Connected(link) = &j.stage
+                    && matches!(link.reach, Some(skyward_net::reach::Reach::Online))
+                    && self.app.state.wlan.as_ref().and_then(|old| old.joined.as_ref()).is_none_or(|old| {
+                        !matches!(&old.stage, skyward_net::wlan::Stage::Connected(l) if matches!(l.reach, Some(skyward_net::reach::Reach::Online)))
+                    })
+                {
+                    let _ = skyward_sys::kmsg("WLAN online");
+                }
                 let effects = self.app.set_wlan(w, now);
                 self.carry_out(effects, now)?;
             }
@@ -2730,11 +2739,6 @@ impl Pages<'_> {
     /// whole partitions is under way. So do the WLAN networks joined, into
     /// theirs.
     fn keep_settings(&mut self, now: u64) -> Result<()> {
-        // DBY denies creation of /metadata/skyward. Do not remount it
-        // writable on every startup or persist WLAN credentials elsewhere.
-        if self.cfg.device.codename == "HWDBY" {
-            return Ok(());
-        }
         let metadata_busy = self.fastboot
             || self.installer.is_some()
             || self.merger.is_some()

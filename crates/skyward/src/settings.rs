@@ -11,7 +11,7 @@ use skyward_net::saved::SavedNetworks;
 use skyward_ui::settings::{Kept, Settings};
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
 const METADATA: &str = "/metadata";
@@ -26,7 +26,7 @@ const NETWORKS_MODE: u32 = 0o600;
 /// cannot be read, as with /metadata damaged, so why goes to the kernel
 /// log.
 pub fn read() -> Result<Kept> {
-    match with_metadata(read_file) {
+    match with_store(false, read_file) {
         Ok(kept) => Ok(kept),
         Err(e) => {
             skyward_sys::kmsg(&format!("the settings were not read: {e:#}"))?;
@@ -36,7 +36,7 @@ pub fn read() -> Result<Kept> {
 }
 
 fn read_file() -> Result<Kept> {
-    match fs::read_to_string(FILE) {
+    match read_store(FILE) {
         Ok(text) => match Settings::read(&text) {
             Ok(settings) => Ok(Kept::Held(Box::new(settings))),
             Err(e) => {
@@ -51,7 +51,7 @@ fn read_file() -> Result<Kept> {
 
 /// What the file of networks holds, read as the settings are.
 pub fn read_networks() -> Result<Kept<SavedNetworks>> {
-    match with_metadata(read_networks_file) {
+    match with_store(false, read_networks_file) {
         Ok(kept) => Ok(kept),
         Err(e) => {
             skyward_sys::kmsg(&format!("the networks kept were not read: {e:#}"))?;
@@ -61,7 +61,7 @@ pub fn read_networks() -> Result<Kept<SavedNetworks>> {
 }
 
 fn read_networks_file() -> Result<Kept<SavedNetworks>> {
-    match fs::read_to_string(NETWORKS) {
+    match read_store(NETWORKS) {
         Ok(text) => match SavedNetworks::read(&text) {
             Ok(networks) => Ok(Kept::Held(Box::new(networks))),
             Err(e) => {
@@ -89,6 +89,9 @@ pub fn write_networks(networks: &SavedNetworks) -> Result<()> {
 }
 
 fn write_whole(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
+    if dby() {
+        return with_store(true, || write_file(path(file), text, Some(0o600)));
+    }
     with_metadata(|| {
         skyward_vab::metadata_writable(true)?;
         let wrote = write_file(file, text, mode);
@@ -103,7 +106,10 @@ fn write_whole(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
 /// left behind lends it no other.
 fn write_file(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
     let writing = format!("{file}.new");
-    fs::create_dir_all(FOLDER).with_context(|| format!("make {FOLDER}"))?;
+    let folder = Path::new(file).parent().context("settings parent")?;
+    if !dby() {
+        fs::create_dir_all(folder)?;
+    }
     let mut made = match mode {
         None => File::create(&writing).with_context(|| format!("make {writing}"))?,
         Some(mode) => {
@@ -117,7 +123,7 @@ fn write_file(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
     made.write_all(text.as_bytes()).with_context(|| format!("write {writing}"))?;
     made.sync_all().with_context(|| format!("write {writing}"))?;
     fs::rename(&writing, file).with_context(|| format!("move {writing} over {file}"))?;
-    File::open(FOLDER).and_then(|folder| folder.sync_all()).with_context(|| format!("write {FOLDER}"))
+    File::open(folder).and_then(|folder| folder.sync_all()).with_context(|| format!("write {FOLDER}"))
 }
 
 /// Do `work` on /metadata, mounted read-only for the moment where it is not
@@ -131,4 +137,79 @@ fn with_metadata<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
     let done = work();
     mount::umount(at)?;
     done
+}
+
+// The recovery domain can manage cache_recovery_file on DBY, not /metadata.
+// Do not leave cache mounted during installs, backups or fastboot.
+const PRIVATE: &str = "/cache/recovery/skyward";
+fn dby() -> bool {
+    Path::new("/skyward/dby-ui").is_file()
+}
+
+fn path(file: &str) -> &str {
+    if !dby() {
+        file
+    } else if file == NETWORKS {
+        "/cache/recovery/skyward/networks.json"
+    } else {
+        "/cache/recovery/skyward/settings.json"
+    }
+}
+
+fn read_store(file: &str) -> std::io::Result<String> {
+    use std::io::Read;
+    if !dby() {
+        return fs::read_to_string(file);
+    }
+    let handle = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path(file))?;
+    let info = handle.metadata()?;
+    if !info.is_file() || info.uid() != 0 || info.mode() & 0o077 != 0 || info.len() > 1048576 {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    let mut data = String::new();
+    handle.take(1048577).read_to_string(&mut data)?;
+    Ok(data)
+}
+
+fn with_store<T>(writing: bool, work: impl FnOnce() -> Result<T>) -> Result<T> {
+    if !dby() {
+        return with_metadata(work);
+    }
+    let cache = Path::new("/cache");
+    let device = Path::new("/dev/block/by-name/cache");
+    let owned = !mount::is_mount_point(cache)?;
+    if owned {
+        let flags = libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC | libc::MS_NOATIME
+            | if writing { 0 } else { libc::MS_RDONLY };
+        let rc = unsafe {
+            libc::mount(c"/dev/block/by-name/cache".as_ptr(), c"/cache".as_ptr(), c"ext4".as_ptr(), flags, std::ptr::null())
+        };
+        if rc != 0 {
+            return Err(std::io::Error::last_os_error()).context("mount cache");
+        }
+    }
+    let result = (|| {
+        let dev = fs::metadata(device)?.rdev();
+        anyhow::ensure!(dev != 0 && fs::metadata(cache)?.dev() == dev, "wrong cache volume");
+        for dir in ["/cache/recovery", PRIVATE] {
+            if writing && !Path::new(dir).try_exists()? {
+                fs::DirBuilder::new().mode(0o700).create(dir)?;
+            }
+            match fs::symlink_metadata(dir) {
+                Ok(m) => {
+                    anyhow::ensure!(m.is_dir() && m.dev() == dev, "invalid cache directory");
+                    if dir == PRIVATE {
+                        anyhow::ensure!(m.uid() == 0 && m.mode() & 0o077 == 0, "unsafe cache permissions");
+                    }
+                }
+                Err(e) if !writing && e.kind() == ErrorKind::NotFound => break,
+                Err(e) => return Err(e.into()),
+            }
+        }
+        work()
+    })();
+    if owned {
+        mount::umount(cache)?;
+    }
+    result
 }
