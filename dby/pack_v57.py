@@ -10,7 +10,7 @@ parser.add_argument('--vendor', type=Path, help='4.2 recovery_vendor (needed for
 parser.add_argument('--stock', required=True, type=Path, help='4.2 recovery_ramdisk')
 parser.add_argument('--bin-dir', type=Path, default=D)
 parser.add_argument('--out', type=Path, default=D.parent/'out')
-parser.add_argument('--variant', choices=['v57','v58','v59','v60','v60.1','v61','v62','v63','v64','v65','v66','v67'], default='v67')
+parser.add_argument('--variant', choices=['v57','v58','v59','v60','v60.1','v61','v62','v63','v64','v65','v66','v67','v68'], default='v68')
 args=parser.parse_args()
 x=args.base.read_bytes()
 require(sha(x) in (PIN,'3fab978d315d2cde3e061b54ca352e6c185e4d3c329b5e6c331e0c606a95dd6a'),'DBY base')
@@ -107,11 +107,11 @@ for key,path in roots.items():
 rc.data+=('\n'.join(lines)+'\n').encode()
 require(mha.find(es,'vendor/build.prop') is None,'unexpected vendor properties')
 files['vendor/build.prop']=b'ro.vndk.version=30\n'
-if args.variant=='v67':
+if args.variant in ('v67','v68'):
  from media_policy import build
- require(args.vendor is not None,'V67 requires --vendor recovery_vendor.img')
+ require(args.vendor is not None,'V67/V68 require --vendor recovery_vendor.img')
  init_entry=mha.find(es,'system/bin/init')
- files['dbysepol'],init_entry.data=build(args.vendor.read_bytes(),VENDOR,mha.parse_cpio,init_entry.data)
+ files['dbysepol'],init_entry.data=build(args.vendor.read_bytes(),VENDOR,mha.parse_cpio,init_entry.data,directories=args.variant=="v68")
 for k,b in files.items():mha.replace_or_add(es,k,0o755 if k in ('sbin/recovery','skyward/system-init') else 0o644,b)
 mha.add_link(es,'skyward/MiSansVF.ttf','/skyward/wqy-microhei.ttf')
 for k in ['system/bin/recovery',*mha.COMMANDS]:mha.add_link(es,k,'/sbin/recovery')

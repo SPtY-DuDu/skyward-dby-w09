@@ -14,7 +14,7 @@ def check(data, expected):
         raise ValueError('unexpected DBY input or output')
 
 
-def build(vendor, vendor_hash, parse, init):
+def build(vendor, vendor_hash, parse, init, *, directories=False):
     check(vendor, vendor_hash)
     length, = struct.unpack_from('<I', vendor, 16)
     entries = parse(gzip.decompress(vendor[2048:2048 + length]))
@@ -29,6 +29,14 @@ def build(vendor, vendor_hash, parse, init):
     data[original.index(key) + 8] |= 0x20
     policy = bytes(data)
     check(policy, POLICY)
+    if directories:
+        # allow recovery media_rw_data_file:dir setattr;
+        directory = struct.pack('<HHHHI', 746, 2928, 7, 1, 0x3714015f)
+        if policy.count(directory) != 1:
+            raise ValueError('ambiguous directory policy entry')
+        data[policy.index(directory) + 8] |= 0x20
+        policy = bytes(data)
+        check(policy, '6955cf2e46e7c2bb3139af204fc5cfd253648a7c9bfa3779202c61450617f6e5')
 
     # recovery_vendor supplies /sepolicy after this ramdisk. Direct only
     # recovery init's monolithic policy path to its own copy. Keep the
