@@ -1,0 +1,7 @@
+
+[wlan]
+modules = []
+interface = "wlan0"
+supplicant = "/sbin/dby-wpa"
+service = "android.hardware.wifi.supplicant.ISupplicant/default"
+probe = "http://connectivitycheck.platform.hicloud.com/generate_204"

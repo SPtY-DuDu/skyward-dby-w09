@@ -251,6 +251,10 @@ fn main() -> Result<()> {
     let started_as = std::env::args_os().next().unwrap_or_default();
     let name = Path::new(&started_as).file_name().unwrap_or_default();
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    #[cfg(target_os = "android")]
+    if args.len() == 1 && args[0] == "dby-wifi-scan" && Path::new("/skyward/dby-ui").is_file() {
+        return wlan::dby_scan();
+    }
     if starts_as_recovery(name, &args) {
         #[cfg(target_os = "android")]
         if Path::new("/skyward/dby-ui").is_file() {

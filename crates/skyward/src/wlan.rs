@@ -749,6 +749,10 @@ impl Station {
 /// interface up.
 fn bring_up(cfg: &Config, modules: &[PathBuf]) -> Result<()> {
     let net = Path::new("/sys/class/net").join(&cfg.interface);
+    if !net.exists() && cfg.supplicant == "/sbin/dby-wpa" {
+        let status = Process::new("/system/bin/sh").arg("/skyward/wifi-start.sh").status()?;
+        ensure!(status.success(), "DBY Wi-Fi firmware start failed: {status}");
+    }
     if !net.exists() {
         for file in &cfg.firmware {
             place(file)?;
@@ -826,7 +830,12 @@ fn start_supplicant(cfg: &Config, libraries: Option<&Path>) -> Result<Child> {
     std::os::unix::fs::chown(&sockets, Some(WIFI), Some(WIFI)).with_context(|| format!("give {} to the supplicant", sockets.display()))?;
     fs::set_permissions(&sockets, fs::Permissions::from_mode(0o770)).with_context(|| format!("keep {} to the supplicant", sockets.display()))?;
     let settings = home.join("wpa_supplicant.conf");
-    fs::write(&settings, format!("ctrl_interface={}\nupdate_config=0\np2p_disabled=1\npmf=1\nsae_pwe=2\n", sockets.display()))
+    let options = if cfg.supplicant == "/sbin/dby-wpa" {
+        ""
+    } else {
+        "update_config=0\np2p_disabled=1\npmf=1\nsae_pwe=2\n"
+    };
+    fs::write(&settings, format!("ctrl_interface={}\n{options}", sockets.display()))
         .with_context(|| format!("write {}", settings.display()))?;
     fs::set_permissions(&settings, fs::Permissions::from_mode(0o644)).with_context(|| format!("open {} to the supplicant", settings.display()))?;
     let socket = sockets.join(&cfg.interface);
@@ -894,4 +903,37 @@ mod tests {
     fn an_interface_the_kernel_does_not_know_answers_as_one_to_wait_for() {
         assert!(still_coming_up(&iface::set_up("nosuchif0", true).unwrap_err()));
     }
+}
+
+/// Exercise the same driver, control socket and BSS parser as the UI without joining.
+pub fn dby_scan() -> Result<()> {
+    let cfg = skyward_config::DeviceConfig::load("/skyward/device.toml")?.wlan.context("missing WLAN")?;
+    ensure!(cfg.supplicant == "/sbin/dby-wpa" && cfg.interface == "wlan0", "not DBY Wi-Fi");
+    let socket = Path::new(HOME).join("sockets/wlan0");
+    ensure!(!socket.exists(), "turn off WLAN before running the diagnostic");
+    bring_up(&cfg, &[])?;
+    let mut child = start_supplicant(&cfg, None)?;
+    let result = (|| -> Result<()> {
+        let c = Control::open(&socket)?;
+        ensure!(c.ask("PING")?.trim() == "PONG", "no PONG");
+        let monitor = Control::open(&socket)?;
+        monitor.attach()?;
+        iface::hardware_address(&cfg.interface)?;
+        ensure!(c.ask("SCAN")?.trim() == "OK", "scan rejected");
+        thread::sleep(Duration::from_secs(7));
+        let mut first = 0;
+        let mut found = Vec::new();
+        loop {
+            let page = supplicant::bss_list(&c.ask(&supplicant::bss_command(first))?)?;
+            let Some(last) = page.last() else { break };
+            ensure!(last.id >= first && found.len() < 4096, "invalid BSS range");
+            first = last.id.checked_add(1).context("invalid BSS id")?;
+            found.extend(page);
+        }
+        println!("BSS={} networks={}", found.len(), wlan::networks(&found).len());
+        Ok(())
+    })();
+    end(&mut child, None);
+    let _ = iface::set_up(&cfg.interface, false);
+    result
 }
