@@ -1175,6 +1175,60 @@ fn installing_on(cx: &Ctx, mut c: Canvas) -> (Canvas, Vec<Hit>, Option<Rows>, f3
                 Source::File(Place::UsbDrive) | Source::Opened { drive: true } => widgets::footnote(&mut c, t, f, y, l.pick(texts::installing::KEEP_USB_DRIVE)),
             }
         }
+        Install::Choosing(choice) if choice.dby() => {
+            let zh = matches!(l, crate::Lang::Hans);
+            let title = if zh { "设备分区" } else { "Device partitions" };
+            let header = format!("{}  ·  {}", choice.partitions.len(), fmt::bytes(choice.size));
+            let y = widgets::list(&mut c, t, f, top, &[standing(title, GREEN, Icon::Install, &header)]).bottom;
+            let mut y = widgets::section(&mut c, t, f, y, l.pick(texts::flash::PARTITION));
+            let rooms: Vec<_> = choice.partitions.iter().map(|p| fmt::bytes(p.capacity)).collect();
+            let mut start = 0;
+            // Put the confirmation next to the selected row even on a long device list.
+            for end in [choice.partition.map_or(0, |k| k + 1), choice.partitions.len()] {
+                if end <= start { continue; }
+                let items: Vec<_> = (start..end).map(|k| {
+                    let p = &choice.partitions[k];
+                    let hint = match (p.target.place, p.fits, p.target.likely, zh) {
+                        (FlashPlace::Logical, _, _, true) => "逻辑分区 · 仅查看",
+                        (FlashPlace::Logical, _, _, false) => "Logical · view only",
+                        (_, true, true, true) => "已匹配 Recovery 镜像",
+                        (_, true, true, false) => "Matching Recovery image",
+                        (_, true, false, true) => "物理分区 · 手动选择，未验证兼容性",
+                        (_, true, false, false) => "Physical · compatibility unchecked",
+                        (_, false, _, true) if p.capacity < choice.size => "物理分区 · 空间不足",
+                        (_, false, _, false) if p.capacity < choice.size => "Physical · too small",
+                        (_, false, _, true) => "物理分区 · 不可写或镜像不匹配",
+                        (_, false, _, false) => "Physical · unavailable or incompatible",
+                    };
+                    let row = Row::new(&p.target.name).subtitle(hint)
+                        .trail(Trail::CheckValue(&rooms[k], p.fits.then_some(choice.partition == Some(k))));
+                    if p.fits { row } else { row.tint(t.pal.placeholder) }
+                }).collect();
+                let list = widgets::list(&mut c, t, f, y, &items);
+                for (k, &rect) in (start..end).zip(&list.rows) {
+                    if choice.partitions[k].fits { out.push(Hit { rect, action: Action::FlashPartition(k) }); }
+                }
+                y = list.bottom;
+                start = end;
+                if choice.partition == Some(end - 1) {
+                    let target = &choice.partitions[end - 1].target.name;
+                    if choice.needs_risk() {
+                        let warning = if zh { format!("确认覆盖 {target}，可能丢失数据或无法开机") }
+                            else { format!("Overwrite {target} and risk data loss or boot failure") };
+                        let check = widgets::list(&mut c, t, f, y, &[Row::new(&warning).trail(Trail::Check(choice.risk_accepted))]);
+                        out.push(Hit { rect: check.rows[0], action: Action::FlashRisk });
+                        y = check.bottom;
+                    }
+                    if !choice.needs_risk() || choice.risk_accepted {
+                        let label = if zh { format!("滑动刷入 {target}") } else { format!("Flash {target}") };
+                        let track = widgets::confirm(&mut c, t, f, y + t.m.dp(20.0), &label, true, s.confirm);
+                        out.push(Hit { rect: track, action: Action::Confirm(Confirm::Flash) });
+                        y = track.y + track.h + t.m.dp(20.0);
+                    }
+                }
+            }
+            y
+        }
         Install::Choosing(choice) => {
             let (name, holds) = fmt::image_kind(l, choice.kind);
             let detail = texts::installing::size_and_holds(l, fmt::bytes(choice.size), &holds);

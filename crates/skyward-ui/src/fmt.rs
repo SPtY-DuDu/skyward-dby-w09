@@ -823,6 +823,7 @@ pub fn partition_role(l: Lang, partition: &FlashTarget) -> &'static str {
     use texts::image::role;
     l.pick(match (partition.place, partition.name.as_str()) {
         (FlashPlace::Logical, _) => role::LOGICAL,
+        (FlashPlace::Single, "recovery_ramdisk") => role::RECOVERY,
         (FlashPlace::Single, _) => role::WHOLE_SUPER,
         (FlashPlace::Slotted, "boot") => role::BOOT,
         (FlashPlace::Slotted, "init_boot") => role::INIT_BOOT,

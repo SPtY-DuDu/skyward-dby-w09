@@ -810,6 +810,9 @@ fn flash_image(ctx: &mut Context, image: &Image, file_name: Option<&str>) -> Res
     if let Some(refusal) = short_of_charge(ctx.origin)? {
         return Ok(Done::Decided(Outcome::Refused(refusal)));
     }
+    if Path::new("/skyward/dby-ui").exists() {
+        return dby::flash(ctx, image);
+    }
     if matches!(image.kind, ImageKind::Boot { .. }) {
         let mut package = BufReader::with_capacity(1 << 20, File::open(fuse::PACKAGE).context("open the package")?);
         let own = own_codename()?;
@@ -1230,3 +1233,6 @@ fn pipe() -> Result<(OwnedFd, OwnedFd)> {
     }
     Ok(unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) })
 }
+
+#[path = "dby.rs"]
+mod dby;

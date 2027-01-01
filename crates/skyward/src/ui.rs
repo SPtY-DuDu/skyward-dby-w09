@@ -3125,6 +3125,10 @@ impl Pages<'_> {
                     self.installer = Some(Installer::open(PathBuf::from(path), detach(self.programs.to_vec()), install_options(&self.app))?);
                 }
             }
+            Effect::Flash { partition, place: skyward_install::Place::Single, .. }
+                if self.cfg.device.codename == "HWDBY" => {
+                self.installer.as_ref().context("no installer holds an image")?.flash(partition, Vec::new());
+            }
             Effect::Flash { partition, place, pick } => {
                 let Some(slot) = skyward_vab::current_slot()? else {
                     self.cancel_install(now)?;

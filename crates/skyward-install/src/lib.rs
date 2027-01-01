@@ -9,6 +9,8 @@ pub mod blockmap;
 pub mod commands;
 pub mod fuse;
 pub mod image;
+#[cfg(all(test, not(target_os = "android")))]
+mod dby;
 pub mod keep;
 pub mod ota;
 pub mod package;

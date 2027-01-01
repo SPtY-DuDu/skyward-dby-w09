@@ -1,16 +1,31 @@
-# Skyward V69 · 华为 MatePad 11（DBY-W09）
+# Skyward V70 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V69 是 DBY-W09 的适配版本号。
+基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V70 是 DBY-W09 的适配版本号。
 
-[下载 V69 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v69/DBY-W09-Skyward-v0.7.0-MHA-v69-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v69/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
+[下载 V70 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v70/DBY-W09-Skyward-v0.7.0-MHA-v70-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v70/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
 
 > **实验版，仅适用于 DBY-W09。** 目标分区为 `recovery_ramdisk`，大小 32 MiB。请先核对型号、分区和回退条件。不要写入 boot、recovery_vendor、super 或其他型号的设备。镜像不包含 AOSP、鸿蒙系统或 6.18 内核。
+
+## V70 单槽 IMG 安装
+
+首次从 V69 或更早版本升级到 V70，请用本文的引导程序 Fastboot 步骤。已经运行 V70 时，可直接安装本项目同格式的完整 Recovery 镜像。
+
+1. 从可信 Release 下载镜像，先在电脑比对 SHA-256。把已核对的文件复制到内部存储 Download。关闭 MTP，并确保电量充足。
+2. 在「安装」中选择该 IMG，等待读取镜像。列表会显示物理分区和 super 内的逻辑分区。刷本项目时，必须看到 `recovery_ramdisk` 被自动选中，且滑块也写着该名称。若未匹配，请取消。不要选择 `recovery`、`boot` 或 `super`。
+3. 核对后滑动确认。写入和回读过程中不要断电。完成后重启到 Recovery，确认版本。若写入报错，请保持当前 Recovery 运行，先检查文件及报错，再决定是否通过引导程序 Fastboot 回退。
+
+### 分区列表与手动刷写
+
+- 每次打开 IMG 都重新扫描内核分区表和 super 元数据，显示分区名、类型和容量。不会把整盘节点当作分区。逻辑分区仅查看。已挂载、被其他映射占用、只读或容量不足的物理分区不能选择。
+- `recovery_ramdisk` 仅接受符合本设备 4.2 头部布局、内含 HWDBY 配置的完整 32 MiB Skyward 镜像。文件名不能决定目标。
+- **手动选择其他物理分区有变砖和丢失数据的风险。** 可选只表示当前设备允许写入且容量足够，不代表镜像适用。核对镜像来源、目标和备份后，勾选带有目标名称的风险提示，再滑动确认。每次换目标都要重新勾选。不要把 Skyward 镜像手动写到其他分区。
+- 结构和完整性检查不能验证发布者身份。该限制只适用于原生 IMG 安装，第三方 ZIP 脚本仍可操作其他分区。
 
 ## V69 的变化
 
 同步 [Skyward v0.7.0](https://github.com/kirklin/skyward/releases/tag/v0.7.0)。文件管理器可以在部分条目无权访问时继续列出其他文件。新版编辑器增加编码处理、搜索和语法高亮。终端附带精简的 ICU 库，用于识别中文字符宽度和可打印字符。上游还修复了备份中含换行的扩展属性可能导致恢复失败的问题。
 
-保留 DBY 横屏、单槽分区映射、共享存储目录属性权限和手动 MTP 开关。升级 Recovery 不会改变原系统的加密状态。若需要退回旧版，请使用 [V68 对应镜像及校验值](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/tag/v68)，按下文相同方式只写 recovery_ramdisk。
+保留 DBY 横屏、单槽分区映射、共享存储目录属性权限和手动 MTP 开关。升级 Recovery 不会改变原系统的加密状态。若需要退回旧版，请使用 [V69 对应镜像及校验值](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/tag/v69)，按下文相同方式只写 recovery_ramdisk。
 
 ## 功能和限制
 
@@ -54,7 +69,7 @@ V65 在新建共享文件时使用内核分配的标签和目录继承的 media_
 
 - **脚本 ZIP**　在重启前先确认所有要用的文件已有独立副本。关闭挂载页上的逻辑分区开关。仅使用明确适配本机单槽布局的可信安装包，脚本可直接改写分区。通过本地文件或侧载选择后，核对包名和来源再手动确认。开启签名检查时仍需要通过校验。
 - **适配范围**　脚本包使用 META-INF/com/google/android/update-binary。DBY 路径不执行 A/B 切槽、自动重刷 Recovery 或静默安装。支持运行脚本不代表支持任意 ROM、增量 OTA 或修改 super 的脚本。
-- **裸镜像**　图形安装器不会为单槽设备推测目标分区。安装此项目的 .img 请按下方引导程序 Fastboot 流程操作。
+- **裸镜像**　V70 及以上请参阅上方单槽 IMG 安装说明。旧版请用引导程序 Fastboot。
 
 ### 备份和恢复
 
@@ -76,9 +91,9 @@ DBY-W09 自 V65 起仅为已挂载的未加密内部存储提供文件级备份�
 以下为 PowerShell，命令在镜像所在目录执行。每次检查设备列表只连接一台目标设备。任意命令失败就停止。
 
 ```powershell
-$img = 'DBY-W09-Skyward-v0.7.0-MHA-v69-recovery_ramdisk.img'
+$img = 'DBY-W09-Skyward-v0.7.0-MHA-v70-recovery_ramdisk.img'
 if ((Get-Item -LiteralPath $img).Length -ne 33554432) { throw 'Wrong size' }
-if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne 'dcaf53dfa8f2440f8f8adb62154a5d1072e0e921d4894ea24043f39172c5f0cb') { throw 'Wrong SHA-256' }
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne '92376e3c075fed54be4d700758d87b1084c41f04ea7a7efc54461aacc144bd3b') { throw 'Wrong SHA-256' }
 adb devices
 adb reboot bootloader
 ```
@@ -115,6 +130,7 @@ if ($LASTEXITCODE -eq 0) { fastboot reboot recovery }
 
 - V68 支持共享存储目录属性写入。
 - V69 同步 v0.7.0 并加入终端字符宽度支持。
+- V70 增加单槽 recovery_ramdisk 镜像安装。
 - V67 支持设置共享存储普通文件的时间戳。
 - V66 修复根目录受保护条目导致文件管理无法打开的问题。
 - V65 修复 MTP 创建空文件，提供单槽内部存储备份和独立目录恢复。

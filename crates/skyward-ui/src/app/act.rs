@@ -146,11 +146,18 @@ impl App {
                 }
                 _ => self.say(l.pick(INSTALL_UNFINISHED), now),
             },
+            Action::FlashRisk => {
+                if let Install::Choosing(choice) = &mut self.state.install && choice.needs_risk() {
+                    choice.risk_accepted = !choice.risk_accepted;
+                    self.refresh();
+                }
+            }
             Action::FlashPartition(k) => {
                 if let Install::Choosing(choice) = &mut self.state.install
                     && choice.partitions[k].fits
                 {
                     choice.partition = Some(k);
+                    choice.risk_accepted = false;
                     self.refresh();
                 }
             }
@@ -980,6 +987,7 @@ impl App {
             }
             Confirm::Flash => {
                 if let Install::Choosing(choice) = &self.state.install
+                    && (!choice.needs_risk() || choice.risk_accepted)
                     && let Some(FlashTarget { name, place, .. }) = choice.chosen().cloned()
                 {
                     fx.push(Effect::Flash { partition: name.clone(), place, pick: choice.pick });

@@ -134,6 +134,7 @@ pub struct Choice {
     /// tapped where the image points to none it fits in.
     pub partition: Option<usize>,
     pub pick: Pick,
+    pub risk_accepted: bool,
 }
 
 impl Choice {
@@ -142,7 +143,15 @@ impl Choice {
     /// those it fits in, it goes nowhere until one is chosen.
     pub fn new(kind: ImageKind, size: u64, partitions: Vec<FlashCandidate>) -> Choice {
         let partition = partitions.iter().position(|p| p.target.likely && p.fits);
-        Choice { kind, size, partitions, partition, pick: Pick::Current }
+        Choice { kind, size, partitions, partition, pick: Pick::Current, risk_accepted: false }
+    }
+
+    pub fn dby(&self) -> bool {
+        self.partitions.iter().any(|p| p.target.place == FlashPlace::Single && p.target.name == "recovery_ramdisk")
+    }
+
+    pub fn needs_risk(&self) -> bool {
+        self.dby() && self.chosen().is_some_and(|p| !p.likely)
     }
 
     /// The partition chosen.
@@ -590,6 +599,29 @@ mod tests {
         assert_eq!(choice(&app).partition, None);
         tap_at(&mut app, &f, &i, Action::FlashPartition(2), 1000);
         assert_eq!(swipe_to_flash(&mut app, &f, &i), vec![Effect::Flash { partition: "system".into(), place: FlashPlace::Logical, pick: Pick::Current }]);
+    }
+
+    #[test]
+    fn dby_manual_selection_needs_fresh_risk_acknowledgement() {
+        let (f, i) = (fonts(), info());
+        let mut app = sideloading(&f, &i);
+        let partitions = vec![
+            offered("recovery_ramdisk", FlashPlace::Single, 32 << 20, true),
+            unpointed("boot", FlashPlace::Single, 64 << 20, true),
+            unpointed("system", FlashPlace::Logical, 2 << 30, false),
+        ];
+        app.install(Event::Image { kind: ImageKind::Other, size: 32 << 20, partitions }, 0);
+        assert_eq!(choice(&app).partition, Some(0));
+        app.act(Action::FlashPartition(2), 10);
+        assert_eq!(choice(&app).partition, Some(0));
+        app.act(Action::FlashPartition(1), 20);
+        let can_flash = |app: &mut App| app.frame(&f, &i).hits.iter().any(|h| h.action == Action::Confirm(Confirm::Flash));
+        assert!(!can_flash(&mut app));
+        app.act(Action::FlashRisk, 30);
+        assert!(can_flash(&mut app));
+        app.act(Action::FlashPartition(0), 40);
+        app.act(Action::FlashPartition(1), 50);
+        assert!(!can_flash(&mut app));
     }
 
     #[test]

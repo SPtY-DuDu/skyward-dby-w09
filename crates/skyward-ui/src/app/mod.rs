@@ -300,6 +300,7 @@ pub enum Action {
     Sideload,
     /// Send the image to one of the partitions it fits.
     FlashPartition(usize),
+    FlashRisk,
     /// Send the image to these slots.
     FlashSlots(Pick),
     /// Leave the recovery for this target at once.
