@@ -1,14 +1,28 @@
-# Skyward V70 · 华为 MatePad 11（DBY-W09）
+# Skyward V71 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V70 是 DBY-W09 的适配版本号。
+基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V71 是 DBY-W09 的适配版本号。
 
-[下载 V70 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v70/DBY-W09-Skyward-v0.7.0-MHA-v70-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v70/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
+[下载 V71 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v71/DBY-W09-Skyward-v0.7.0-MHA-v71-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v71/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
 
 > **实验版，仅适用于 DBY-W09。** 目标分区为 `recovery_ramdisk`，大小 32 MiB。请先核对型号、分区和回退条件。不要写入 boot、recovery_vendor、super 或其他型号的设备。镜像不包含 AOSP、鸿蒙系统或 6.18 内核。
 
+## V71 · Fastbootd 逻辑分区刷写
+
+适用于 DBY-W09 当前 AOSP 单槽布局。进入「重启 → Fastbootd」，在电脑上先确认设备和镜像。下面的查询不改分区。
+
+```sh
+fastboot getvar is-userspace
+fastboot getvar is-logical:vendor
+fastboot getvar partition-size:vendor
+```
+
+前两项应均为 yes。容量以字节显示，可能是十六进制。只使用与当前系统和机型匹配的镜像。确认目标和文件正确后，可使用标准命令 `fastboot flash vendor vendor.img`。不要用其他系统或不明来源的镜像替换 vendor。空间不足、目标不符或分区表异常时停止操作。完成后选择「进入 Recovery」重建映射。刷 Recovery 本身仍使用引导程序 Fastboot 或 V70 起的本地安装功能。
+
+兼容层保留原有 LP 分配范围及对齐值，不会把物理尾部 168 MiB 纳入可分配空间。等大小且分区表未变时不重写元数据。改变大小仍可能破坏原文件系统。此版本未加入可用的 Wi-Fi 连接功能。
+
 ## V70 单槽 IMG 安装
 
-首次从 V69 或更早版本升级到 V70，请用本文的引导程序 Fastboot 步骤。已经运行 V70 时，可直接安装本项目同格式的完整 Recovery 镜像。
+首次从 V69 或更早版本升级到 V71，请用本文的引导程序 Fastboot 步骤。已经运行 V70 时，可直接安装本项目同格式的完整 Recovery 镜像。
 
 1. 从可信 Release 下载镜像，先在电脑比对 SHA-256。把已核对的文件复制到内部存储 Download。关闭 MTP，并确保电量充足。
 2. 在「安装」中选择该 IMG，等待读取镜像。列表会显示物理分区和 super 内的逻辑分区。刷本项目时，必须看到 `recovery_ramdisk` 被自动选中，且滑块也写着该名称。若未匹配，请取消。不要选择 `recovery`、`boot` 或 `super`。
@@ -91,9 +105,9 @@ DBY-W09 自 V65 起仅为已挂载的未加密内部存储提供文件级备份�
 以下为 PowerShell，命令在镜像所在目录执行。每次检查设备列表只连接一台目标设备。任意命令失败就停止。
 
 ```powershell
-$img = 'DBY-W09-Skyward-v0.7.0-MHA-v70-recovery_ramdisk.img'
+$img = 'DBY-W09-Skyward-v0.7.0-MHA-v71-recovery_ramdisk.img'
 if ((Get-Item -LiteralPath $img).Length -ne 33554432) { throw 'Wrong size' }
-if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne '92376e3c075fed54be4d700758d87b1084c41f04ea7a7efc54461aacc144bd3b') { throw 'Wrong SHA-256' }
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne 'dbf58de771c3f00adf8b2a5081b4608f3e47dcf14763c47b76793c3fbdbaac70') { throw 'Wrong SHA-256' }
 adb devices
 adb reboot bootloader
 ```
@@ -131,6 +145,7 @@ if ($LASTEXITCODE -eq 0) { fastboot reboot recovery }
 - V68 支持共享存储目录属性写入。
 - V69 同步 v0.7.0 并加入终端字符宽度支持。
 - V70 增加单槽 recovery_ramdisk 镜像安装。
+- V71 适配 Fastbootd 逻辑分区容量和对齐。
 - V67 支持设置共享存储普通文件的时间戳。
 - V66 修复根目录受保护条目导致文件管理无法打开的问题。
 - V65 修复 MTP 创建空文件，提供单槽内部存储备份和独立目录恢复。

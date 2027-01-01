@@ -1,4 +1,4 @@
-# DBY-W09 V70 构建与适配指南
+# DBY-W09 V71 构建与适配指南
 
 仓库提供 DBY-W09 适配源码和打包脚本。只想使用 Recovery 请看 [下载与刷入](README.md)。以下命令在 Linux x86_64 或 WSL2 的仓库根目录执行，生成文件不直接写入平板。
 
@@ -7,7 +7,7 @@
 准备 Git、Python 3.12、venv、Rustup、Android NDK r27d、常用 C/C++ 编译工具和 lz4。首次构建需要联网下载锁定依赖。先解压 NDK，按实际路径设置环境变量。内存较小的设备可保持单任务编译。
 
 ```bash
-git clone --branch v70 https://github.com/SPtY-DuDu/skyward-dby-w09.git
+git clone --branch v71 https://github.com/SPtY-DuDu/skyward-dby-w09.git
 cd skyward-dby-w09
 export ANDROID_NDK_HOME="$HOME/android-ndk-r27d"
 export CARGO_BUILD_JOBS=1
@@ -16,9 +16,14 @@ rustup target add --toolchain 1.100.0 aarch64-linux-android
 python3 -m venv .venv
 .venv/bin/python -m pip install pyelftools
 bash dby/build.sh
+# 从匹配的 DBY Recovery 提取库，仅用于平台 ABI 链接
+mkdir -p "$HOME/dby-input/lp"
+adb pull /system/lib64/liblp.so "$HOME/dby-input/lp/"
+adb pull /system/lib64/libc++.so "$HOME/dby-input/lp/"
+bash dby/build_lp.sh "$HOME/dby-input/lp"
 ```
 
-构建脚本选择 Android API 30 的 AArch64 Clang 链接器。主程序输出到 `dby/skyward-v70`，静态初始化程序输出到 `dby/system-init`。另有终端使用的精简库 `dby/libicu.so`。三个文件必须由同一份源码生成。打包脚本会在基础镜像没有该库时，将 ARM64 版本放入 `/system/lib64/libicu.so`，仅在 Recovery 运行时使用。不要将它替换到 Android 系统分区。版本号 V70 与上游 v0.7.0 含义不同。
+构建脚本选择 Android API 30 的 AArch64 Clang 链接器。主程序输出到 `dby/skyward-v71`，静态初始化程序输出到 `dby/system-init`。另有终端使用的精简库 `dby/libicu.so`。三个文件必须由同一份源码生成。打包脚本会在基础镜像没有该库时，将 ARM64 版本放入 `/system/lib64/libicu.so`，仅在 Recovery 运行时使用。不要将它替换到 Android 系统分区。版本号 V71 与上游 v0.7.0 含义不同。
 
 ## 2. 准备原料
 
@@ -40,7 +45,7 @@ bash dby/build.sh
 ```bash
 src="$HOME/dby-input"
 .venv/bin/python dby/pack_v57.py --stock "$src/recovery_ramdisk.img" \
-  --base "$src/twrp.img" --vendor "$src/recovery_vendor.img" --variant v70
+  --base "$src/twrp.img" --vendor "$src/recovery_vendor.img" --variant v71
 ```
 
 **从已匹配的 V2 中间镜像开始**，使用同一原厂头、recovery_vendor.img 与 v2.img。
@@ -48,7 +53,7 @@ src="$HOME/dby-input"
 ```bash
 src="$HOME/dby-input"
 .venv/bin/python dby/pack_v57.py --stock "$src/recovery_ramdisk.img" \
-  --base "$src/v2.img" --vendor "$src/recovery_vendor.img" --variant v70
+  --base "$src/v2.img" --vendor "$src/recovery_vendor.img" --variant v71
 ```
 
 文件名 pack_v57.py 沿用历史命名。脚本复用 [xixiaobei-bei 的华为打包工具](dby/mha/pack_recovery_huawei.py)，读取 CPIO、替换原界面、保留所需的厂商运行环境，并安装 Skyward 主程序、配置、触控初始化和字体。启动入口是 /sbin/recovery。重新压缩后更新头部并补齐至 32 MiB。
@@ -62,10 +67,10 @@ src="$HOME/dby-input"
 ## 4. 检查输出
 
 ```bash
-img="out/DBY-W09-Skyward-v0.7.0-MHA-v70-recovery_ramdisk.img"
+img="out/DBY-W09-Skyward-v0.7.0-MHA-v71-recovery_ramdisk.img"
 wc -c "$img"
 sha256sum "$img"
-cat out/verify-v70.json
+cat out/verify-v71.json
 ```
 
 预期大小为 33554432 字节。打包器重新读取生成文件，核对文件内容、软链接、ELF 架构和动态符号。JSON 是本地离线校验信息，boot_verified 字段不表示设备是否已启动。编译路径和工具链差异可能改变二进制摘要，Release 的 SHA256SUMS 只用于验证对应的下载文件。
@@ -102,5 +107,15 @@ cat out/verify-v70.json
 可在仓库根目录用已生成镜像离线检查识别与损坏拦截，测试只读本地文件。
 
 ```bash
-DBY_IMAGE="$PWD/out/DBY-W09-Skyward-v0.7.0-MHA-v70-recovery_ramdisk.img" cargo +1.100.0 test --locked -p skyward-install --lib dby_ -- --include-ignored
+DBY_IMAGE="$PWD/out/DBY-W09-Skyward-v0.7.0-MHA-v71-recovery_ramdisk.img" cargo +1.100.0 test --locked -p skyward-install --lib dby_ -- --include-ignored
 ```
+
+
+## V71 · Fastbootd 容量适配
+
+实现见 [dby_lp.cpp](dby/dby_lp.cpp) 和 [打包脚本](dby/pack_v57.py)。对应 AOSP [分区表更新流程](https://github.com/aosp-mirror/platform_system_core/blob/android-11.0.0_r48/fs_mgr/liblp/writer.cpp)、[分区打开接口](https://github.com/aosp-mirror/platform_system_core/blob/android-11.0.0_r48/fs_mgr/liblp/include/liblp/partition_opener.h) 和 [Fastbootd 命令处理](https://github.com/aosp-mirror/platform_system_core/blob/android-11.0.0_r48/fastboot/device/commands.cpp)。
+
+1. 使用匹配的原厂库链接适配器。打包时依次核对 fastbootd、liblp.so、libc++.so 的指纹，检查适配器架构和动态依赖。只替换该 fastbootd 的 liblp.so 依赖名为等长的 libdb.so，适配器仍调用原始 liblp.so。其他进程不加载此适配器。不要将此库放进 Android 系统。
+2. 确认 super 对应 sda37，物理容量为 7,692,353,536 字节，LP v10.0 元数据记录 7,516,192,768 字节，双元数据槽、首逻辑扇区 2048、对齐 1 MiB。兼容处理沿用表内范围和对齐，不改 GPT 和 super 节点。其他布局保持原库的容量查询。
+3. 将重新生成的元数据与目标槽的主、副本逐字节比较。两份均一致才直接完成。实际改变大小时仍由 liblp 校验并写入，按写入范围同步回读。不要把分区表元数据槽当成系统 A/B 槽。
+4. 此库依赖指定平台 C++ ABI，升级底包需重新核对接口、符号、所有权和库指纹。编译环境使用 Android API 30、NDK r27d 头文件、平台 libc++ ABI。发布镜像使用 Linux Clang 14 配合 NDK sysroot，构建脚本可用 NDK 自带 Clang。不同编译器产物哈希可能不同。

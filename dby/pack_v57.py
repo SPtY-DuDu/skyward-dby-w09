@@ -10,7 +10,7 @@ parser.add_argument('--vendor', type=Path, help='4.2 recovery_vendor (needed for
 parser.add_argument('--stock', required=True, type=Path, help='4.2 recovery_ramdisk')
 parser.add_argument('--bin-dir', type=Path, default=D)
 parser.add_argument('--out', type=Path, default=D.parent/'out')
-parser.add_argument('--variant', choices=['v57','v58','v59','v60','v60.1','v61','v62','v63','v64','v65','v66','v67','v68','v69','v70'], default='v70')
+parser.add_argument('--variant', choices=['v57','v58','v59','v60','v60.1','v61','v62','v63','v64','v65','v66','v67','v68','v69','v70','v71'], default='v71')
 args=parser.parse_args()
 x=args.base.read_bytes()
 require(sha(x) in (PIN,'3fab978d315d2cde3e061b54ca352e6c185e4d3c329b5e6c331e0c606a95dd6a'),'DBY base')
@@ -75,6 +75,24 @@ for buf in (program,init):
 require(not any(s.header.p_type=='PT_INTERP' for s in elf.iter_segments()),'dynamic init')
 require(all(k in program for k in [b'/skyward/dby-ui',b'/dev/graphics/fb0',b'input_mt_wrapper']),'patch markers')
 files={'skyward/touch-ready.sh':touch,'sbin/recovery':program,'skyward/system-init':init,'skyward/dby-ui':b'DBY-W09\n','skyward/device.toml':(D.parent/'devices/dby-w09-42.toml').read_bytes(),'skyward/wqy-microhei.ttf':g[FONT][3],mha.MONO:(res/'KirkMono-Regular.ttf').read_bytes(),mha.MONO_LICENSE:(res/'KirkMono-OFL.txt').read_bytes(),mha.MTP_RC:(src/'mtp.rc').read_bytes()}
+if args.variant == 'v71':
+ for name,digest in {
+    'system/lib64/liblp.so':'7f43106504171b151add92dbf120efcdf3b0c8435f2d8aa989c48af054afdfeb',
+    'system/lib64/libc++.so':'dc1cffc50ba876929bc4ea9457800b98402d3473dc218594e31b9629aa0c5fc2',
+    'system/bin/fastbootd':'2f5106f680dc5d2926571ed62e2edc1aeeccb8a49c30e4ebb4122e8a82f825bb'
+ }.items():
+  require(sha(mha.find(es,name).data)==digest,'Fastbootd ABI mismatch: '+name)
+ adapter=(args.bin_dir/'libdbylp.so').read_bytes()
+ require(ELFFile(io.BytesIO(adapter)).header.e_machine=='EM_AARCH64' and b'UpdatePartitionTable' in adapter,'LP adapter')
+ # Link only the recovery fastbootd executable to the DBY adapter.
+ # The adapter itself links to unmodified liblp.so. Keep the ELF layout.
+ files['system/lib64/libdb.so']=adapter
+ daemon=mha.find(es,'system/bin/fastbootd')
+ lib=b'liblp.so\0'
+ require(daemon.data.count(lib)==1,'unexpected liblp reference')
+ daemon.data=daemon.data.replace(lib,b'libdb.so\0')
+ dynamic=ELFFile(io.BytesIO(daemon.data)).get_section_by_name('.dynamic')
+ require([t.needed for t in dynamic.iter_tags('DT_NEEDED')].count('libdb.so')==1,'DBY linkage')
 if not mha.find(es,mha.TASK_PROFILES):files[mha.TASK_PROFILES]=(src/'task_profiles.json').read_bytes()
 # Match the mixed text endings of the original Windows build.
 for k in (mha.MONO_LICENSE,mha.MTP_RC,mha.TASK_PROFILES):
@@ -107,16 +125,16 @@ for key,path in roots.items():
 rc.data+=('\n'.join(lines)+'\n').encode()
 require(mha.find(es,'vendor/build.prop') is None,'unexpected vendor properties')
 files['vendor/build.prop']=b'ro.vndk.version=30\n'
-if args.variant in ('v69','v70'):
+if args.variant in ('v69','v70','v71'):
  icu='system/lib64/libicu.so'
  if mha.find(es,icu) is None:
   files[icu]=(args.bin_dir/'libicu.so').read_bytes()
   require(ELFFile(io.BytesIO(files[icu])).header.e_machine=='EM_AARCH64','ICU architecture')
-if args.variant in ('v67','v68','v69','v70'):
+if args.variant in ('v67','v68','v69','v70','v71'):
  from media_policy import build
  require(args.vendor is not None,'V67 and later require --vendor recovery_vendor.img')
  init_entry=mha.find(es,'system/bin/init')
- files['dbysepol'],init_entry.data=build(args.vendor.read_bytes(),VENDOR,mha.parse_cpio,init_entry.data,directories=args.variant in ("v68","v69","v70"))
+ files['dbysepol'],init_entry.data=build(args.vendor.read_bytes(),VENDOR,mha.parse_cpio,init_entry.data,directories=args.variant in ("v68","v69","v70","v71"))
 for k,b in files.items():mha.replace_or_add(es,k,0o755 if k in ('sbin/recovery','skyward/system-init') else 0o644,b)
 mha.add_link(es,'skyward/MiSansVF.ttf','/skyward/wqy-microhei.ttf')
 for k in ['system/bin/recovery',*mha.COMMANDS]:mha.add_link(es,k,'/sbin/recovery')
@@ -146,7 +164,7 @@ def check(y):
  return symbols(table)
 libs=check(y)
 args.out.mkdir(parents=True,exist_ok=True)
-version,source=('v0.7.0','5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e') if args.variant in ('v69','v70') else ('v0.6.1','fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745')
+version,source=('v0.7.0','5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e') if args.variant in ('v69','v70','v71') else ('v0.6.1','fdabdfe6ff9844f93cf4c0b193b1e454d8dbd745')
 out=args.out/f'DBY-W09-Skyward-{version}-MHA-{args.variant}-recovery_ramdisk.img'
 out.write_bytes(y)
 require(sha(out.read_bytes())==sha(y),'disk')
