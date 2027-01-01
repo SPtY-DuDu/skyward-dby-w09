@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Build an experimental DBY Wi-Fi image from the published V71 ramdisk."""
+"""Build a DBY Wi-Fi image from the published V71 ramdisk."""
 import argparse
 import gzip
 import hashlib
@@ -53,7 +53,7 @@ for name, blob in files.items():
     require(table[name][3] == blob, name)
 table["skyward/skyward"] = table["sbin/recovery"]
 symbols(table)
-out = args.binaries / "DBY-W09-v72-wifi-experimental.img"
+out = args.binaries / "DBY-W09-Skyward-v0.7.0-MHA-v72-recovery_ramdisk.img"
 out.write_bytes(image)
 require(sha(out.read_bytes()) == sha(image), "image readback")
 print(out, sha(image), "free:", len(base) - len(payload) - len(head))

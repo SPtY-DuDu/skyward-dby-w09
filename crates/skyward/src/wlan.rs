@@ -709,12 +709,20 @@ impl Station {
             let text = fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
             text.trim().parse().with_context(|| format!("{} holds no count", path.display()))
         };
-        let (rx, tx) = match (read("rx_bytes"), read("tx_bytes")) {
-            (Ok(rx), Ok(tx)) => (rx, tx),
-            (Err(e), _) | (_, Err(e)) => return self.lost(e),
+        // DBY recovery can read procfs counters but not the sysfs statistics.
+        // A missed sample must not tear down a valid lease or cause a busy loop.
+        let sample = if self.cfg.supplicant == "/sbin/dby-wpa" {
+            fs::read_to_string("/proc/net/dev").ok().and_then(|s| proc_traffic(&s, &self.cfg.interface))
+        } else {
+            read("rx_bytes").ok().zip(read("tx_bytes").ok())
         };
         let Some(r) = &mut self.running else { return };
-        if let Some(c) = r.counted {
+        let Some((rx, tx)) = sample else {
+            r.counted = Some(Counted { at: now, rx: 0, tx: 0 });
+            self.tell.tell(Report::Traffic(Traffic::default()));
+            return;
+        };
+        if let Some(c) = r.counted.filter(|c| c.rx != 0 || c.tx != 0) {
             let secs = now.duration_since(c.at).as_secs_f64();
             let rate = |total: u64, before: u64| (total.saturating_sub(before) as f64 / secs).round() as u64;
             self.tell.tell(Report::Traffic(Traffic { rx: rate(rx, c.rx), tx: rate(tx, c.tx) }));
@@ -933,7 +941,27 @@ pub fn dby_scan() -> Result<()> {
         println!("BSS={} networks={}", found.len(), wlan::networks(&found).len());
         Ok(())
     })();
-    end(&mut child, None);
+    let ctrl = Control::open(&socket).ok();
+    end(&mut child, ctrl.as_ref());
     let _ = iface::set_up(&cfg.interface, false);
     result
+}
+
+fn proc_traffic(table: &str, interface: &str) -> Option<(u64, u64)> {
+    table.lines().find_map(|line| {
+        let (name, fields) = line.split_once(':')?;
+        if name.trim() != interface {
+            return None;
+        }
+        let mut fields = fields.split_whitespace();
+        Some((fields.next()?.parse().ok()?, fields.nth(7)?.parse().ok()?))
+    })
+}
+
+#[test]
+fn proc_traffic_uses_exact_interface_and_byte_columns() {
+    let table = "wlan01: 111 1 2 3 4 5 6 7 222\n wlan0: 123 1 2 3 4 5 6 7 456 8";
+    assert_eq!(proc_traffic(table, "wlan0"), Some((123, 456)));
+    assert_eq!(proc_traffic(table, "wlan"), None);
+    assert_eq!(proc_traffic("wlan0: 1 2", "wlan0"), None);
 }
