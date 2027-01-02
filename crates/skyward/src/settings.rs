@@ -213,3 +213,47 @@ fn with_store<T>(writing: bool, work: impl FnOnce() -> Result<T>) -> Result<T> {
     }
     result
 }
+
+pub(crate) fn dby_select(choice: Option<bool>) -> Result<String> {
+    use anyhow::ensure;
+    use std::io::Read;
+    ensure!(dby(), "仅适用于 DBY-W09");
+    let root = Path::new("/data/local/skyward76");
+    let ready = || -> Result<()> {
+        let dev = fs::metadata("/dev/block/by-name/userdata")?.rdev();
+        ensure!(dev != 0 && mount::is_mount_point(Path::new("/data"))? && fs::metadata("/data")?.dev() == dev, "请先打开内部存储");
+        let parent = fs::symlink_metadata("/data/local")?;
+        ensure!(parent.is_dir() && parent.uid() == 0 && parent.dev() == dev && parent.mode() & 0o022 == 0, "Invalid /data/local");
+        let m = fs::symlink_metadata(root)?;
+        ensure!(m.is_dir() && m.dev() == dev && m.uid() == 0 && m.mode() & 0o077 == 0, "副系统目录无效");
+        for (file, size) in [("system.img",3122057216u64),("vendor.img",720900096),("odm.img",50589696),
+                             ("hw_product.img",118784),("data.img",12<<30),("cache.img",64<<20),("metadata.img",32<<20)] {
+            let m = fs::symlink_metadata(root.join(file))?;
+            ensure!(m.is_file() && m.uid() == 0 && m.nlink() == 1 && m.dev() == dev && m.len() == size, "{file} 缺失或大小异常");
+        }
+        ensure!(fs::read(root.join("ready"))? == b"DBY76-L24-v116\n", "安装未完成");
+        let mut header = [0; 2048];
+        File::open("/dev/block/by-name/ramdisk")?.read_exact(&mut header)?;
+        ensure!(header[48..56] == *b"DBY76-R1", "缺少配套 ramdisk");
+        Ok(())
+    };
+    if choice == Some(true) { ready()?; }
+    with_store(choice.is_some(), || {
+        let path = Path::new(PRIVATE).join("boot76");
+        if let Some(second) = choice {
+            if path.try_exists()? { fs::remove_file(&path)?; }
+            if second {
+                let mut f = OpenOptions::new().write(true).mode(0o600).create_new(true).open(&path)?;
+                f.write_all(b"DBY76-L24-v116\n")?;
+                f.sync_all()?;
+            }
+            File::open(PRIVATE)?.sync_all()?;
+        }
+        let next = if path.try_exists()? {
+            let m = fs::symlink_metadata(&path)?;
+            ensure!(m.is_file() && m.len() == 15 && fs::read(&path)? == b"DBY76-L24-v116\n", "选择文件异常，请取消请求");
+            "已请求 LineageOS · 一次"
+        } else { "默认启动 crDroid" };
+        Ok(format!("{next} · {}", ready().map_or_else(|e| format!("副系统未就绪 {e}"), |_| "副系统文件已就绪".into())))
+    })
+}

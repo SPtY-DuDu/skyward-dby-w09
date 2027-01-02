@@ -78,6 +78,7 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::About => about(cx),
         Screen::Specs => specs(cx),
         Screen::ScreenOff => screen_off(cx),
+        Screen::DbySystems => dby_systems(cx),
         Screen::Browser => browser::browser(cx),
         Screen::Search => search(cx),
         Screen::Backup => backup(cx),
@@ -2386,12 +2387,28 @@ pub fn backup_job(cx: &Ctx) -> Frame {
 
 /// Tools for the experienced.
 mod browser;
+
+fn dby_systems(cx: &Ctx) -> Frame {
+    let (t, f) = (cx.t, cx.f);
+    let mut c = page(cx);
+    let top = t.m.content_top;
+    let y = widgets::paragraph(&mut c, t, f, top, &cx.state.dby_message);
+    let choices = widgets::list(&mut c, t, f, y, &[
+        Row::new("crDroid · 取消副系统请求").icon(BLUE, Icon::Layers),
+        Row::new("LineageOS · 仅下次启动").icon(GREEN, Icon::Layers),
+    ]);
+    let out = hits(&choices.rows, &[Action::DbySelect(false), Action::DbySelect(true)]);
+    widgets::footnote(&mut c, t, f, choices.bottom, "请先打开内部存储，安装 DBY76 副系统包和配套引导。选择后从「重启 → 系统」启动。格式化主 Data 会删除副系统。");
+    Frame::new(t, c, out, "双系统 · 实验功能", top)
+}
+
 pub fn advanced(cx: &Ctx) -> Frame {
     let (t, f, l) = (cx.t, cx.f, cx.state.lang);
     let mut c = page(cx);
     let top = t.m.content_top;
     let tools = widgets::list(&mut c, t, f, top, &[
         Row::new(l.pick(texts::page::FILES)).icon(BLUE, Icon::Folder),
+        Row::new("双系统 · DBY-W09").icon(GREEN, Icon::Layers),
         Row::new("网页浏览 · HTTPS").icon(BLUE, Icon::Layers),
         Row::new(l.pick(texts::page::TERMINAL)).icon(SLATE, Icon::Terminal),
         Row::new(l.pick(texts::page::RELABEL)).icon(PURPLE, Icon::Shield),
@@ -2401,6 +2418,7 @@ pub fn advanced(cx: &Ctx) -> Frame {
     ]);
     let out = hits(&tools.rows, &[
         Action::Open(Screen::Files),
+        Action::Open(Screen::DbySystems),
         Action::Open(Screen::Browser),
         Action::Open(Screen::Terminal),
         Action::Open(Screen::Relabel),

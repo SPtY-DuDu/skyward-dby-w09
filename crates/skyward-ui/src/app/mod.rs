@@ -124,6 +124,7 @@ pub enum Screen {
     /// keyboard.
     Search,
     Browser,
+    DbySystems,
     Backup,
     /// The backups found, to restore one.
     Restore,
@@ -277,6 +278,7 @@ pub enum Confirm {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     Web(Web),
+    DbySelect(bool),
     Open(Screen),
     /// Leave the decrypt page for the page it was opened from; the page
     /// the recovery started on, for the home page without keeping it
@@ -546,6 +548,7 @@ pub enum HapticScene {
 /// Work the runtime carries out on the UI's behalf.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
+    DbySelect(Option<bool>),
     Reboot(Target),
     /// A short tap of the vibration motor.
     Haptic,

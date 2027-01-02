@@ -164,6 +164,7 @@ pub struct State {
     /// What is typed in the search field.
     pub search: Line,
     pub browser: Browser,
+    pub dby_message: String,
     /// The on-screen keyboard's layer.
     pub layer: Layer,
     /// The keys of the on-screen keyboard fingers hold down, and the choice
@@ -348,6 +349,7 @@ impl Default for State {
             turned_down: None,
             search: Line::default(),
             browser: Browser::default(),
+            dby_message: String::new(),
             layer: Layer::Letters,
             held: Vec::new(),
             files: Folder::new("/"),

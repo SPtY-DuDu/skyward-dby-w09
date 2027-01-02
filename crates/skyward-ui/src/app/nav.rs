@@ -405,6 +405,7 @@ impl App {
             Screen::Logs => vec![Effect::ReadLogSources],
             Screen::Files => vec![Effect::ReadDir(self.state.files.path.clone())],
             Screen::Choose(place) if self.state.place_open(place) => vec![Effect::ReadPlace(place, self.state.folder(s).path.clone())],
+            Screen::DbySystems => vec![Effect::DbySelect(None)],
             Screen::Search => {
                 self.state.search.clear();
                 self.state.layer = Layer::Letters;

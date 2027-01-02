@@ -611,6 +611,7 @@ impl App {
                 self.refresh();
             }
             // Asking takes a network, which the WLAN page joins.
+            Action::DbySelect(second) => return vec![Effect::DbySelect(Some(second))],
             Action::Web(cmd) => self.browse(cmd),
             Action::CheckUpdate => {
                 if !self.state.online() {

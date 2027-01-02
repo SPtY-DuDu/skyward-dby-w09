@@ -3253,6 +3253,11 @@ impl Pages<'_> {
                 wlan_worker(&self.wlan)?.send(wlan::Command::Join { ssid, name, security, password: password.0, hidden })
             }
             Effect::LeaveWlan => wlan_worker(&self.wlan)?.send(wlan::Command::Leave),
+            Effect::DbySelect(choice) => {
+                self.app.state.dby_message = settings::dby_select(choice)
+                    .unwrap_or_else(|e| format!("无法确认切换结果，请重新检查 · {e:#}"));
+                self.app.refresh();
+            }
             Effect::CheckUpdate => self.check_update()?,
             Effect::Download(release) => self.download(release, now)?,
             Effect::StopDownload => self.downloader.as_ref().context("there is no download to stop")?.stop(),
