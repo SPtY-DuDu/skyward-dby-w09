@@ -149,6 +149,10 @@ impl App {
     pub(super) fn try_leave(&mut self, screen: Screen, climb: bool, now: u64, fx: &mut Vec<Effect>) -> bool {
         let l = self.state.lang;
         match screen {
+            Screen::Browser if self.web_busy() || self.state.browser.editing || self.state.browser.offer.is_some() => {
+                self.browse(Web::Cancel);
+                return false;
+            }
             Screen::Mount => self.state.mount_failure = None,
             // A slot picked and not switched to is put down.
             Screen::Slot => self.state.next_slot = None,

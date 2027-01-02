@@ -43,7 +43,13 @@ impl Resolver for Lookup {
 /// An agent that looks names up in `servers`, and gives a server's answer
 /// whatever its status: the caller says what a status means.
 pub fn agent(servers: Servers) -> ureq::Agent {
-    let config = ureq::Agent::config_builder()
+    configured(servers, false)
+}
+
+pub(crate) fn configured(servers: Servers, browser: bool) -> ureq::Agent {
+    let config = ureq::Agent::config_builder();
+    let config = if browser { config.https_only(true).max_redirects(0) } else { config };
+    let config = config
         .proxy(None)
         .timeout_connect(Some(CONNECT))
         .timeout_per_read(Some(STALL))

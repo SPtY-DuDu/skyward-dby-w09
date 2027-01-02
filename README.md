@@ -1,10 +1,26 @@
-# Skyward V74 · 华为 MatePad 11（DBY-W09）
+# Skyward V75 预发布版 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V74 是 DBY-W09 的适配版本号。
+基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V75 是 DBY-W09 的适配版本号。
 
-[下载 V74 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v74/DBY-W09-Skyward-v0.7.0-MHA-v74-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v74/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
+[下载 V75 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v75/DBY-W09-Skyward-v0.7.0-MHA-v75-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v75/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
 
 > **实验版，仅适用于 DBY-W09。** 目标分区为 `recovery_ramdisk`，大小 32 MiB。请先核对型号、分区和回退条件。不要写入 boot、recovery_vendor、super 或其他型号的设备。镜像不包含 AOSP、鸿蒙系统或 6.18 内核。
+
+## V75 · 网页浏览和下载
+
+在「设置 → WLAN」连接可访问互联网的网络。需要下载时，先从主页进入「解密」，确认文件管理能打开 `/sdcard/Download`。只阅读网页可以跳过这一步。
+
+1. 在「高级 → 网页浏览 · HTTPS」选择「输入网址」，输入域名和路径后按键盘上的「打开」。可以省略 `https://`。也可以直接点 DBY-W09 发布页入口。该入口跟随 GitHub 的 latest 标记，不一定指向编号最大的预发布版。指定版本请直接输入发布页地址，例如 `github.com/SPtY-DuDu/skyward-dby-w09/releases/tag/v74`。
+2. 页面显示文字和链接，链接下方显示目标主机。上下滑动查看，每页最多 10 项。点「下一页」继续阅读，点「返回上一个网页」重新请求上一个地址。GitHub 发布页面如果提供附件占位链接，可点「展开发布附件」。
+3. 点下载链接后先核对最终来源、文件名和大小。跳转到文件服务器后域名可能变化。点「保存到 /sdcard/Download」才会写入。若下载地址已经失效，回到发布页重新点链接。
+4. 等待完成后，将显示的 SHA-256 与发布者在可信渠道给出的值逐位比对。计算摘要不能证明来源或兼容性。确认型号、分区、版本与哈希值后，再自行进入「安装」选择文件。浏览器不会自动安装、解压或写入分区。
+
+### 适用范围和排错
+
+- 只读取 HTTPS 静态 HTML、纯文本和 Markdown 原文。按 UTF-8 读取，不加载图片、样式或 JavaScript，不支持登录、网盘验证码、表单或依赖脚本的下载按钮。单页上限 2 MiB，最多约 1200 项。遇到空白页时可改用发布者提供的 HTTPS 直链。
+- 接受服务器以二进制方式返回、文件名以 ZIP、IMG、BIN、XZ、GZ、7Z、ZST、TAR、TGZ、RAR 或 LZ4 结尾的文件。服务端返回 HTML 时按网页显示。链接失效、服务器限制重复请求或要求登录时，下载可能失败。
+- 下载按块写入，预留 128 MiB。DBY-W09 的共享存储可能拒绝重命名，此时会先完整接收并同步临时文件，再独占创建目标文件并复制、核对内容。建议准备文件大小两倍以上的空间，另加 128 MiB。完成提示出现前请不要使用目标文件。下载时请勿切换存储、格式化或重启。点「取消请求」后可能需要等待当前网络读取返回。正常取消或失败时删除临时文件。没有断点续传，突然断电可能留下不完整的目标文件，请核对 SHA-256 后再使用。断电还可能留下隐藏的 `.文件名.part`，确认没有任务后再清理。同名文件不会被覆盖。
+- 仅在当前进程内保留浏览地址和最近 16 条回退记录。避免在地址中输入密码或私人令牌。请勿将带临时下载参数的链接或截图公开。HTTPS 证书报错时先检查时间及网络连通性。
 
 ## V74 · 完整 super 镜像与格式化 Data
 
@@ -41,7 +57,7 @@ fastboot getvar partition-size:vendor
 
 ## V70 单槽 IMG 安装
 
-首次从 V69 或更早版本升级到 V74，请用本文的引导程序 Fastboot 步骤。已经运行 V70 至 V73 时，可直接安装本项目同格式的完整 Recovery 镜像。
+首次从 V69 或更早版本升级到 V75，请用本文的引导程序 Fastboot 步骤。已经运行 V70 至 V74 时，可直接安装本项目同格式的完整 Recovery 镜像。
 
 1. 从可信 Release 下载镜像，先在电脑比对 SHA-256。把已核对的文件复制到内部存储 Download。关闭 MTP，并确保电量充足。
 2. 在「安装」中选择该 IMG，等待读取镜像。列表会显示物理分区和 super 内的逻辑分区。刷本项目时，必须看到 `recovery_ramdisk` 被自动选中，且滑块也写着该名称。若未匹配，请取消。不要选择 `recovery`、`boot` 或 `super`。
@@ -124,7 +140,7 @@ DBY-W09 自 V65 起仅为已挂载的未加密内部存储提供文件级备份�
 以下为 PowerShell，命令在镜像所在目录执行。每次检查设备列表只连接一台目标设备。任意命令失败就停止。
 
 ```powershell
-$img = 'DBY-W09-Skyward-v0.7.0-MHA-v74-recovery_ramdisk.img'
+$img = 'DBY-W09-Skyward-v0.7.0-MHA-v75-recovery_ramdisk.img'
 if ((Get-Item -LiteralPath $img).Length -ne 33554432) { throw 'Wrong size' }
 if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne 'dbf58de771c3f00adf8b2a5081b4608f3e47dcf14763c47b76793c3fbdbaac70') { throw 'Wrong SHA-256' }
 adb devices
@@ -164,6 +180,7 @@ if ($LASTEXITCODE -eq 0) { fastboot reboot recovery }
 - V68 支持共享存储目录属性写入。
 - V69 同步 v0.7.0 并加入终端字符宽度支持。
 - V70 增加单槽 recovery_ramdisk 镜像安装。
+- V75 增加 HTTPS 文字浏览、链接跳转和内部存储下载。
 - V74 适配完整 super 镜像和 AOSP F2FS Data 格式化。
 - V73 加入 WPA3 个人网络、保存设置和自动连接。
 - V72 加入 WLAN，流量统计失败时保持网络连接。

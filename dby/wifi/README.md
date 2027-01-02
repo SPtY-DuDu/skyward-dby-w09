@@ -10,7 +10,7 @@ Skyward 的 WLAN 工作线程首次开启 wlan0 时调用 start.sh。它在私�
 
 ## 本地构建
 
-构建 V74 时使用 v74 标签，依赖包沿用 V73，使用仓库中的打包脚本。先按项目文档准备 Android NDK、Rust 工具链和 Python 依赖。另需 Ubuntu 下的 gcc-aarch64-linux-gnu、libc6-dev-arm64-cross、make 和 dpkg-deb。在仓库根目录下将上面的压缩包和 [Debian libnl3](https://deb.debian.org/debian/pool/main/libn/libnl3/) 的两个 arm64 开发包以及 [OpenSSL](https://deb.debian.org/debian/pool/main/o/openssl/) 的 libssl-dev arm64 开发包放到 out/wifi，准确文件名及 SHA-256 见 build.sh。也可以直接解压发布的无线组件源码 ZIP 到 out/wifi。另从 [V71 Release](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/tag/v71) 取得原版镜像放到 out。
+构建 V75 时使用 v75 标签，依赖包沿用 V73，使用仓库中的打包脚本。先按项目文档准备 Android NDK、Rust 工具链和 Python 依赖。另需 Ubuntu 下的 gcc-aarch64-linux-gnu、libc6-dev-arm64-cross、make 和 dpkg-deb。在仓库根目录下将上面的压缩包和 [Debian libnl3](https://deb.debian.org/debian/pool/main/libn/libnl3/) 的两个 arm64 开发包以及 [OpenSSL](https://deb.debian.org/debian/pool/main/o/openssl/) 的 libssl-dev arm64 开发包放到 out/wifi，准确文件名及 SHA-256 见 build.sh。也可以直接解压发布的无线组件源码 ZIP 到 out/wifi。另从 [V71 Release](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/tag/v71) 取得原版镜像放到 out。
 
 ```bash
 bash dby/wifi/build.sh out/wifi out/wifi/dby-wpa

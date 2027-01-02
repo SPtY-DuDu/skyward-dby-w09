@@ -39,6 +39,8 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 mod act;
+mod browser;
+pub use browser::{Browser, Web, COUNT};
 mod backup;
 mod brightness;
 mod decrypt;
@@ -121,6 +123,7 @@ pub enum Screen {
     /// Finding a feature or partition by name, typed on the screen's own
     /// keyboard.
     Search,
+    Browser,
     Backup,
     /// The backups found, to restore one.
     Restore,
@@ -273,6 +276,7 @@ pub enum Confirm {
 /// What a control does when touched.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
+    Web(Web),
     Open(Screen),
     /// Leave the decrypt page for the page it was opened from; the page
     /// the recovery started on, for the home page without keeping it
@@ -1350,6 +1354,7 @@ type Titles = ((Cow<'static, str>, bool, usize), Blurs, Blurs);
 
 pub struct App {
     pub state: State,
+    web: browser::WebWorker,
     detailed_haptics: bool,
     slider_haptic: Option<(u8, u64)>,
     /// The pages open, the one shown last: each with how far it is
@@ -1545,6 +1550,7 @@ impl App {
         let hero = stack.last().expect("stack non-empty").0 == Screen::About;
         App {
             state: State::default(),
+            web: Default::default(),
             detailed_haptics: false,
             slider_haptic: None,
             stack,

@@ -1,6 +1,6 @@
-# DBY-W09 V74 构建与适配指南
+# DBY-W09 V75 构建与适配指南
 
-V74 以已发布的 V71 为基底。请检出 v74 标签，按 [无线组件构建指南](dby/wifi/README.md) 生成 V74 镜像。以下步骤用于复现 V71 基底及其历史适配。
+V75 以已发布的 V71 为基底。使用当前源码，按 [无线组件构建指南](dby/wifi/README.md) 生成 V75 镜像。以下步骤用于复现 V71 基底及其历史适配。
 
 ## V71 基底
 
@@ -126,4 +126,4 @@ DBY_IMAGE="$PWD/out/DBY-W09-Skyward-v0.7.0-MHA-v71-recovery_ramdisk.img" cargo +
 
 ## V74 只读诊断
 
-在 Recovery 中执行 `adb shell /sbin/recovery dby-check-data` 可检查当前 vendor 提供的 fstab、userdata 节点和挂载关系。执行 `adb shell /sbin/recovery dby-check-super /sdcard/Download/super.img` 可检查已打开存储上的镜像、容量、映射和候选目标。两个命令均不写分区，不会验证整个 ROM 能否启动。无线依赖仍取自 V73 的组件包，使用 v74 标签里的脚本打包。
+在 Recovery 中执行 `adb shell /sbin/recovery dby-check-data` 可检查当前 vendor 提供的 fstab、userdata 节点和挂载关系。执行 `adb shell /sbin/recovery dby-check-super /sdcard/Download/super.img` 可检查已打开存储上的镜像、容量、映射和候选目标。两个命令均不写分区，不会验证整个 ROM 能否启动。无线依赖仍取自 V73 的组件包，使用 v75 标签里的脚本打包。

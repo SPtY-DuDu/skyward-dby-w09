@@ -1913,6 +1913,7 @@ impl<'a> Pages<'a> {
                 let _ = skyward_sys::kmsg(&format!("the vendor interface's libraries are not open: {e:#}"));
                 None
             });
+            self.app.web_dns(self.servers.clone());
             self.wlan = Some(wlan::Worker::start(w.clone(), modules, libraries, self.servers.clone())?);
             if !self.fastboot && !self.request.work.lasts() {
                 self.resume_wlan()?;
@@ -1998,6 +1999,7 @@ impl<'a> Pages<'a> {
     /// of the on-screen keyboard held down types again and again, and the
     /// status bar's clock drawn again as its minute turns.
     fn tick(&mut self, now: u64) -> Result<()> {
+        self.app.poll_web();
         let effects = self.app.tick(now);
         self.carry_out(effects, now)?;
         self.read_clock()
@@ -2242,7 +2244,7 @@ impl<'a> Pages<'a> {
     /// USB port, whose adb and file transfer stay up.
     fn may_sleep(&self) -> Result<bool> {
         let systems_busy = self.systems_worker.as_ref().is_some_and(systems::Worker::busy);
-        let busy = self.installer.is_some()
+        let busy = self.app.web_busy() || self.installer.is_some()
             || self.eraser.is_some()
             || self.worker.is_some()
             || self.relabeler.is_some()

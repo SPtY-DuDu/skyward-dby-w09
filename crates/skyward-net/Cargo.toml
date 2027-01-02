@@ -8,6 +8,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+url = "2.5.8"
 aes = "0.8.4"
 anyhow = { workspace = true }
 base64 = "0.22.1"

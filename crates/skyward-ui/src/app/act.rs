@@ -611,6 +611,7 @@ impl App {
                 self.refresh();
             }
             // Asking takes a network, which the WLAN page joins.
+            Action::Web(cmd) => self.browse(cmd),
             Action::CheckUpdate => {
                 if !self.state.online() {
                     self.open(Screen::Wlan);
@@ -702,6 +703,7 @@ impl App {
     /// fields: the lock's code is typed with no field to show it.
     pub(super) fn typing(&mut self) -> Option<&mut Line> {
         Some(match self.screen() {
+            Screen::Browser if self.state.browser.editing => &mut self.state.browser.address,
             Screen::Search => &mut self.state.search,
             Screen::Editor => return self.state.editor.as_mut().and_then(Editor::bar_field),
             Screen::Rename | Screen::NewFolder | Screen::NewFile => &mut self.state.new_name,
@@ -769,6 +771,7 @@ impl App {
             }
             Cap::Show(layer) => self.state.layer = layer,
             Cap::Enter => match self.screen() {
+                Screen::Browser => self.browse(Web::Go),
                 Screen::Search => {
                     if let Some(first) = search::find_on(&self.state.search, l, |screen| self.state.offers(screen)).first() {
                         return self.act(Action::Open(first.screen), now);
