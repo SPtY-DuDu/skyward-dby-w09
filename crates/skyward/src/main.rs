@@ -255,6 +255,15 @@ fn main() -> Result<()> {
     if args.len() == 1 && args[0] == "dby-wifi-scan" && Path::new("/skyward/dby-ui").is_file() {
         return wlan::dby_scan();
     }
+    #[cfg(target_os = "android")]
+    if args.len() == 2 && args[0] == "dby-check-super" {
+        return skyward_install::dby_check_super(Path::new(&args[1]));
+    }
+    #[cfg(target_os = "android")]
+    if args.len() == 1 && args[0] == "dby-check-data" {
+        println!("DBY F2FS target {}", wipe::dby_format_target()?.display());
+        return Ok(());
+    }
     if starts_as_recovery(name, &args) {
         #[cfg(target_os = "android")]
         if Path::new("/skyward/dby-ui").is_file() {

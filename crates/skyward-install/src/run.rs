@@ -1236,3 +1236,5 @@ fn pipe() -> Result<(OwnedFd, OwnedFd)> {
 
 #[path = "dby.rs"]
 mod dby;
+
+pub use dby::dby_check_super;

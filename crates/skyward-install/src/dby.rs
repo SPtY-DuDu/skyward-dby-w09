@@ -99,7 +99,7 @@ fn available(path: &Path, size: u64) -> Result<bool> {
 }
 
 #[cfg(target_os = "android")]
-fn scan(size: u64, recovery: bool) -> Result<Vec<image::Candidate>> {
+fn scan(size: u64, recovery: bool, is_super: bool) -> Result<Vec<image::Candidate>> {
     let mut entries = Vec::new();
     for e in fs::read_dir("/sys/class/block")? {
         let dir = e?.path();
@@ -120,10 +120,14 @@ fn scan(size: u64, recovery: bool) -> Result<Vec<image::Candidate>> {
             .parse::<u64>()?
             .checked_mul(512)
             .context("partition size")?;
-        let fits = (name != NAME || recovery)
+        let fits = if is_super {
+            name == "super" && whole::plan(&physical(name)?, size).is_ok()
+        } else {
+            name != "super" && (name != NAME || recovery)
             && physical(name)
                 .and_then(|path| available(&path, size))
-                .unwrap_or(false);
+                .unwrap_or(false)
+        };
         let target = Target {
             name: name.into(),
             place: Place::Single,
@@ -191,7 +195,12 @@ pub(super) fn flash(ctx: &mut Context, image: &Image) -> Result<Done> {
             pinned = Some(bytes);
         }
     }
-    let partitions = scan(size, pinned.is_some())?;
+    let is_super = matches!(image.kind, ImageKind::Super);
+    if is_super {
+        whole::inspect(&mut file, &image.layout)?;
+        whole::plan(&physical("super")?, size)?;
+    }
+    let partitions = scan(size, pinned.is_some(), is_super)?;
     ctx.send(Event::Image {
         kind: image.kind,
         size,
@@ -209,7 +218,7 @@ pub(super) fn flash(ctx: &mut Context, image: &Image) -> Result<Done> {
             board()?;
             let path = physical(&partition)?;
             ensure!(
-                available(&path, size)? && skyward_block::size_bytes(&path)? == candidate.capacity,
+                (is_super || available(&path, size)?) && skyward_block::size_bytes(&path)? == candidate.capacity,
                 "DBY: busy or changed partition"
             );
             let _ = kmsg(&format!("DBY IMG writing {size} bytes to {partition}"));
@@ -222,13 +231,10 @@ pub(super) fn flash(ctx: &mut Context, image: &Image) -> Result<Done> {
                     &[path],
                     false,
                 )?;
+            } else if partition == "super" {
+                ensure!(is_super, "DBY: not a super image");
+                whole::install(ctx, &mut file, &image.layout, &path)?;
             } else {
-                if partition == "super" {
-                    image::check_super(
-                        &mut image::Expanded::new(&mut file, &image.layout),
-                        candidate.capacity,
-                    )?;
-                }
                 write_image(ctx, &mut file, &image.layout, &[path], false)?;
             }
             let _ = kmsg(&format!("DBY IMG verified {partition}"));
@@ -263,4 +269,139 @@ mod tests {
         }
         Ok(())
     }
+}
+
+#[cfg(target_os = "android")]
+mod whole {
+    use super::*;
+    use skyward_block::{devnum, dm, mount};
+    use skyward_lp::{Extent, Metadata};
+
+    pub(super) fn validate_layout(md: &Metadata, limit: u64) -> Result<()> {
+        ensure!(md.damaged.is_empty() && md.block_devices.len() == 1, "DBY: damaged or split super");
+        let dev = &md.block_devices[0];
+        ensure!(dev.partition_name == "super" && dev.size <= limit && dev.size > 0, "DBY: incompatible super capacity");
+        for name in ["system", "vendor", "odm", "hw_product"] {
+            ensure!(md.partition(name).is_some_and(|p| p.bytes() > 0), "DBY: missing {name}");
+        }
+        let mut ranges = Vec::new();
+        for p in &md.partitions {
+            ensure!(matches!(p.name.as_str(), "system" | "vendor" | "odm" | "hw_product" | "cust")
+                && p.attributes & skyward_lp::ATTR_DISABLED == 0, "DBY: unexpected logical partition {}", p.name);
+            for &extent in &p.extents {
+                let Extent::Linear { device: 0, sector, sectors } = extent else {
+                    anyhow::bail!("DBY: unsupported logical extent");
+                };
+                let end = sector.checked_add(sectors).context("DBY: extent overflow")?;
+                ensure!(sector >= dev.first_logical_sector && sectors > 0 && end <= dev.size / 512, "DBY: invalid extent");
+                ranges.push((sector, end));
+            }
+        }
+        ranges.sort_unstable();
+        ensure!(ranges.windows(2).all(|w| w[0].1 <= w[1].0), "DBY: overlapping extents");
+        Ok(())
+    }
+
+    pub(super) fn inspect(file: &mut BufReader<File>, layout: &Layout) -> Result<Metadata> {
+        use std::io::{Seek, SeekFrom};
+        let mut expanded = image::Expanded::new(file, layout);
+        let md = skyward_lp::read_with(|offset, len| {
+            expanded.seek(SeekFrom::Start(offset))?;
+            let mut bytes = vec![0; len];
+            expanded.read_exact(&mut bytes)?;
+            Ok(bytes)
+        }, 0)?;
+        validate_layout(&md, layout.size)?;
+        Ok(md)
+    }
+
+    fn holders() -> Result<Vec<String>> {
+        let mut names = Vec::new();
+        for entry in fs::read_dir("/sys/class/block/sda37/holders")? {
+            names.push(entry?.file_name().into_string().map_err(|_| anyhow::anyhow!("DBY: invalid holder"))?);
+        }
+        names.sort();
+        Ok(names)
+    }
+
+    pub(super) fn plan(path: &Path, size: u64) -> Result<Metadata> {
+        ensure!(path == Path::new("/dev/block/sda37") && size > 0 && size <= skyward_block::size_bytes(path)?
+            && !skyward_block::read_only(path)?, "DBY: wrong or read-only super");
+        let parent = devnum(path)?;
+        ensure!(mount::points_of(parent)?.is_empty(), "DBY: super mounted");
+        let md = skyward_lp::read(path, 0)?;
+        validate_layout(&md, skyward_block::size_bytes(path)?)?;
+        let mut expected = Vec::new();
+        for p in &md.partitions {
+            let Some(number) = dm::status(&p.name)? else { continue };
+            ensure!(dm::readonly(&p.name)? && mount::points_of(number)?.is_empty(),
+                "DBY: unmount {} before flashing super", p.name);
+            let lines = dm::table(&p.name)?;
+            ensure!(lines.len() == p.extents.len(), "DBY: unexpected mapping");
+            let mut start = 0;
+            for (line, extent) in lines.iter().zip(&p.extents) {
+                let Extent::Linear { sector, sectors, .. } = *extent else { anyhow::bail!("DBY: not linear") };
+                ensure!(line.kind == "linear" && line.start == start && line.sectors == sectors
+                    && line.text.trim() == format!("{}:{} {sector}", parent.0, parent.1), "DBY: stale mapping {}", p.name);
+                start += sectors;
+            }
+            expected.push(format!("dm-{}", number.1));
+        }
+        expected.sort();
+        ensure!(expected == holders()?, "DBY: unknown super holder");
+        Ok(md)
+    }
+
+    fn rebuild(path: &Path, md: &Metadata) -> Result<()> {
+        let device = devnum(path)?;
+        for p in &md.partitions {
+            if p.extents.is_empty() || dm::status(&p.name)?.is_some() { continue; }
+            let targets = p.extents.iter().map(|extent| match *extent {
+                Extent::Linear { sector, sectors, .. } => dm::Target::Linear { sectors, device, offset: sector },
+                _ => unreachable!(),
+            }).collect::<Vec<_>>();
+            dm::create(&p.name, &targets, true)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn install(ctx: &Context, file: &mut BufReader<File>, layout: &Layout, path: &Path) -> Result<()> {
+        let new = inspect(file, layout)?;
+        let old = plan(path, layout.size)?;
+        // Never force removal. If a device is opened after preview, stop before writing.
+        let release = (|| -> Result<()> {
+            for p in &old.partitions {
+                if dm::status(&p.name)?.is_some() { dm::remove(&p.name)?; }
+            }
+            ensure!(available(path, layout.size)?, "DBY: super still busy");
+            Ok(())
+        })();
+        if let Err(e) = release {
+            rebuild(path, &old).context("DBY: could not restore mappings, reboot recovery")?;
+            return Err(e);
+        }
+        write_image(ctx, file, layout, &[path.to_path_buf()], false)
+            .context("DBY: super write failed, stay in recovery")?;
+        // Never recreate the old table after a write has started.
+        let actual = skyward_lp::read(path, 0)?;
+        validate_layout(&actual, layout.size)?;
+        ensure!(actual.partitions == new.partitions && actual.block_devices == new.block_devices,
+            "DBY: super readback layout changed");
+        rebuild(path, &actual).context("DBY: verified super, reboot recovery to rebuild maps")
+    }
+}
+
+#[cfg(target_os = "android")]
+pub fn dby_check_super(path: &Path) -> Result<()> {
+    board()?;
+    let mut file = BufReader::new(File::open(path)?);
+    let len = file.get_ref().metadata()?.len();
+    let img = image::open(&mut file, len)?;
+    ensure!(matches!(img.kind, ImageKind::Super), "not a super image");
+    let new = whole::inspect(&mut file, &img.layout)?;
+    let old = whole::plan(&physical("super")?, img.layout.size)?;
+    let entries = scan(img.layout.size, false, true)?;
+    ensure!(entries.iter().filter(|c| c.fits).map(|c| c.target.name.as_str()).collect::<Vec<_>>() == ["super"], "DBY: no super target");
+    println!("super selectable: {} bytes, {} -> {} logical partitions", img.layout.size, old.partitions.len(), new.partitions.len());
+    Ok(())
 }

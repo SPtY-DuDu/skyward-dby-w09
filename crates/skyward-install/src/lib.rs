@@ -26,7 +26,7 @@ mod run;
 
 pub use image::{Candidate, Filesystem, ImageKind, Place, Ramdisk, Target};
 #[cfg(target_os = "android")]
-pub use run::{Detach, Installer};
+pub use run::{Detach, Installer, dby_check_super};
 use skyward_info::{Battery, Charge};
 use skyward_vab::{Slot, SnapshotState};
 

@@ -30,6 +30,8 @@ require(b"/skyward/wifi-start.sh" in files["sbin/recovery"], "missing Wi-Fi inte
 require(b"/cache/recovery/skyward" in files["sbin/recovery"], "missing persistent settings")
 require(b"sae_pwe=2" in files["sbin/recovery"], "missing SAE configuration")
 require(b"sae_password" in files["sbin/dby-wpa"], "missing SAE support")
+require(b"DBY: super still busy" in files["sbin/recovery"], "missing super protection")
+require(b"DBY: wrong or busy userdata" in files["sbin/recovery"], "missing Data guard")
 for name, blob in files.items():
     if name.startswith("sbin/"):
         elf = ELFFile(io.BytesIO(blob))
@@ -56,7 +58,7 @@ for name, blob in files.items():
     require(table[name][3] == blob, name)
 table["skyward/skyward"] = table["sbin/recovery"]
 symbols(table)
-out = args.binaries / "DBY-W09-Skyward-v0.7.0-MHA-v73-recovery_ramdisk.img"
+out = args.binaries / "DBY-W09-Skyward-v0.7.0-MHA-v74-recovery_ramdisk.img"
 out.write_bytes(image)
 require(sha(out.read_bytes()) == sha(image), "image readback")
 print(out, sha(image), "free:", len(base) - len(payload) - len(head))

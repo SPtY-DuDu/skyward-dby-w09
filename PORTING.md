@@ -1,6 +1,6 @@
-# DBY-W09 V73 构建与适配指南
+# DBY-W09 V74 构建与适配指南
 
-V73 以已发布的 V71 为基底。请检出 v73 标签，按 [无线组件构建指南](dby/wifi/README.md) 生成 V73 镜像。以下步骤用于复现 V71 基底及其历史适配。
+V74 以已发布的 V71 为基底。请检出 v74 标签，按 [无线组件构建指南](dby/wifi/README.md) 生成 V74 镜像。以下步骤用于复现 V71 基底及其历史适配。
 
 ## V71 基底
 
@@ -123,3 +123,7 @@ DBY_IMAGE="$PWD/out/DBY-W09-Skyward-v0.7.0-MHA-v71-recovery_ramdisk.img" cargo +
 2. 确认 super 对应 sda37，物理容量为 7,692,353,536 字节，LP v10.0 元数据记录 7,516,192,768 字节，双元数据槽、首逻辑扇区 2048、对齐 1 MiB。兼容处理沿用表内范围和对齐，不改 GPT 和 super 节点。其他布局保持原库的容量查询。
 3. 将重新生成的元数据与目标槽的主、副本逐字节比较。两份均一致才直接完成。实际改变大小时仍由 liblp 校验并写入，按写入范围同步回读。不要把分区表元数据槽当成系统 A/B 槽。
 4. 此库依赖指定平台 C++ ABI，升级底包需重新核对接口、符号、所有权和库指纹。编译环境使用 Android API 30、NDK r27d 头文件、平台 libc++ ABI。发布镜像使用 Linux Clang 14 配合 NDK sysroot，构建脚本可用 NDK 自带 Clang。不同编译器产物哈希可能不同。
+
+## V74 只读诊断
+
+在 Recovery 中执行 `adb shell /sbin/recovery dby-check-data` 可检查当前 vendor 提供的 fstab、userdata 节点和挂载关系。执行 `adb shell /sbin/recovery dby-check-super /sdcard/Download/super.img` 可检查已打开存储上的镜像、容量、映射和候选目标。两个命令均不写分区，不会验证整个 ROM 能否启动。无线依赖仍取自 V73 的组件包，使用 v74 标签里的脚本打包。

@@ -1,10 +1,19 @@
-# Skyward V73 · 华为 MatePad 11（DBY-W09）
+# Skyward V74 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V73 是 DBY-W09 的适配版本号。
+基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V74 是 DBY-W09 的适配版本号。
 
-[下载 V73 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v73/DBY-W09-Skyward-v0.7.0-MHA-v73-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v73/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
+[下载 V74 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v74/DBY-W09-Skyward-v0.7.0-MHA-v74-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v74/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
 
 > **实验版，仅适用于 DBY-W09。** 目标分区为 `recovery_ramdisk`，大小 32 MiB。请先核对型号、分区和回退条件。不要写入 boot、recovery_vendor、super 或其他型号的设备。镜像不包含 AOSP、鸿蒙系统或 6.18 内核。
+
+## V74 · 完整 super 镜像与格式化 Data
+
+**这是预发布版。完整 super 覆盖和真实 userdata 格式化仍需实机验证。** 刷 Recovery 本身只选 recovery_ramdisk。下述 super 操作仅针对另行取得的、与设备及启动组件匹配的完整系统镜像。
+
+- 在「挂载」关闭 system、vendor、odm、hw_product 和 cust，退出会占用这些分区的任务。打开内部存储后进入「安装」，选择完整 super IMG，手动选择 super。核对来源、型号、文件名和分区，确认风险后才可滑动。压缩文件大小不能用于判断能否装下，要看展开后的大小和 LP 布局。
+- 只接受已知的 DBY 单设备线性布局。遇到挂载、未知占用或损坏的分区表会拒绝继续。预览不释放映射。滑动确认后释放只读映射，写入并回读，再根据新分区表重建映射。失败时不要直接启动系统。若提示重建映射失败，先重启到 Recovery 重新检查。
+- 手动清除全部 Data 时，DBY 的已识别未加密 AOSP 布局只格式化 userdata，创建 F2FS 并保留分区末尾 16 KiB。不会清除 cache、metadata 和 cache 内的无线设置。此路径不适用于加密鸿蒙或保留内部存储的清理方式。
+- **格式化会删除内部存储、应用和本机刷机文件。** 在内部存储里的镜像使用完毕前不要格式化。先确认重要文件已另存、MTP 关闭且没有文件占用。更换系统后如分区布局未识别，请勿强制格式化。
 
 ## V73 · WLAN 和设置
 
@@ -32,7 +41,7 @@ fastboot getvar partition-size:vendor
 
 ## V70 单槽 IMG 安装
 
-首次从 V69 或更早版本升级到 V73，请用本文的引导程序 Fastboot 步骤。已经运行 V70 至 V72 时，可直接安装本项目同格式的完整 Recovery 镜像。
+首次从 V69 或更早版本升级到 V74，请用本文的引导程序 Fastboot 步骤。已经运行 V70 至 V73 时，可直接安装本项目同格式的完整 Recovery 镜像。
 
 1. 从可信 Release 下载镜像，先在电脑比对 SHA-256。把已核对的文件复制到内部存储 Download。关闭 MTP，并确保电量充足。
 2. 在「安装」中选择该 IMG，等待读取镜像。列表会显示物理分区和 super 内的逻辑分区。刷本项目时，必须看到 `recovery_ramdisk` 被自动选中，且滑块也写着该名称。若未匹配，请取消。不要选择 `recovery`、`boot` 或 `super`。
@@ -40,7 +49,7 @@ fastboot getvar partition-size:vendor
 
 ### 分区列表与手动刷写
 
-- 每次打开 IMG 都重新扫描内核分区表和 super 元数据，显示分区名、类型和容量。不会把整盘节点当作分区。逻辑分区仅查看。已挂载、被其他映射占用、只读或容量不足的物理分区不能选择。
+- 每次打开 IMG 都重新扫描内核分区表和 super 元数据，显示分区名、类型和容量。不会把整盘节点当作分区。逻辑分区仅查看。除上述完整 super 映像的专用处理外，已挂载、被其他映射占用、只读或容量不足的物理分区不能选择。
 - `recovery_ramdisk` 仅接受符合本设备 4.2 头部布局、内含 HWDBY 配置的完整 32 MiB Skyward 镜像。文件名不能决定目标。
 - **手动选择其他物理分区有变砖和丢失数据的风险。** 可选只表示当前设备允许写入且容量足够，不代表镜像适用。核对镜像来源、目标和备份后，勾选带有目标名称的风险提示，再滑动确认。每次换目标都要重新勾选。不要把 Skyward 镜像手动写到其他分区。
 - 结构和完整性检查不能验证发布者身份。该限制只适用于原生 IMG 安装，第三方 ZIP 脚本仍可操作其他分区。
@@ -115,7 +124,7 @@ DBY-W09 自 V65 起仅为已挂载的未加密内部存储提供文件级备份�
 以下为 PowerShell，命令在镜像所在目录执行。每次检查设备列表只连接一台目标设备。任意命令失败就停止。
 
 ```powershell
-$img = 'DBY-W09-Skyward-v0.7.0-MHA-v73-recovery_ramdisk.img'
+$img = 'DBY-W09-Skyward-v0.7.0-MHA-v74-recovery_ramdisk.img'
 if ((Get-Item -LiteralPath $img).Length -ne 33554432) { throw 'Wrong size' }
 if ((Get-FileHash -Algorithm SHA256 -LiteralPath $img).Hash -ne 'dbf58de771c3f00adf8b2a5081b4608f3e47dcf14763c47b76793c3fbdbaac70') { throw 'Wrong SHA-256' }
 adb devices
@@ -155,6 +164,7 @@ if ($LASTEXITCODE -eq 0) { fastboot reboot recovery }
 - V68 支持共享存储目录属性写入。
 - V69 同步 v0.7.0 并加入终端字符宽度支持。
 - V70 增加单槽 recovery_ramdisk 镜像安装。
+- V74 适配完整 super 镜像和 AOSP F2FS Data 格式化。
 - V73 加入 WPA3 个人网络、保存设置和自动连接。
 - V72 加入 WLAN，流量统计失败时保持网络连接。
 - V71 适配 Fastbootd 逻辑分区容量和对齐。

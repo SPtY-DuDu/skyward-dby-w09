@@ -1362,3 +1362,46 @@ mod tests {
         cache.holds_the_logs_alone("f2fs");
     }
 }
+
+/// Only the manual full Data operation on the plain single-slot DBY AOSP layout.
+/// Never reinterpret a failed vendor lookup or an encrypted volume as plain.
+pub fn dby_format_target() -> Result<PathBuf> {
+    ensure!(fs::read_to_string("/skyward/dby-ui")?.trim() == "DBY-W09"
+        && skyward_vab::current_slot()?.is_none(), "DBY: unexpected device or slot");
+    let data = first(DATA)?;
+    ensure!(data.device == "/dev/block/by-name/userdata" && data.filesystem == "f2fs"
+        && data.extras == ["wait"] && data.options == ["rw", "nosuid", "nodev", "noexec", "noatime"],
+        "DBY: only plain AOSP F2FS userdata is supported");
+    let path = fs::canonicalize(&data.device)?;
+    ensure!(path == Path::new("/dev/block/sda40")
+        && fs::read_to_string("/sys/class/block/sda40/uevent")?.lines().any(|l| l == "PARTNAME=userdata")
+        && fs::read_dir("/sys/class/block/sda40/holders")?.next().is_none()
+        && !skyward_block::read_only(&path)?
+        && skyward_block::size_bytes(&path)? > (1 << 30), "DBY: wrong or busy userdata");
+    let device = skyward_block::devnum(&path)?;
+    for point in mount::points_of(device)? {
+        ensure!(point == Path::new(DATA) || point == Path::new("/sdcard"), "DBY: userdata mounted at {}", point.display());
+    }
+    for point in [Path::new("/sdcard"), Path::new(DATA)] {
+        if mount::is_mount_point(point)? {
+            ensure!(mount::visible(point)?.context("missing data mount")?.device == device, "DBY: unexpected data mount");
+        }
+    }
+    ensure!(Path::new("/system/bin/make_f2fs").is_file(), "DBY: no make_f2fs");
+    Ok(path)
+}
+
+pub fn dby_format_data(tell: &mut dyn FnMut(Event)) -> Result<(), Stop> {
+    tell(Event::At(Step::Data));
+    (|| -> Result<()> {
+        let path = dby_format_target()?;
+        for point in [Path::new("/sdcard"), Path::new(DATA)] {
+            if mount::is_mount_point(point)? {
+                mount::umount(point)?;
+            }
+        }
+        ensure!(mount::points_of(skyward_block::devnum(&path)?)?.is_empty()
+            && dby_format_target()? == path, "DBY: userdata still mounted");
+        erase::make(&path, "f2fs", &["length=-16384".into()], false)
+    })().map_err(failed(Step::Data))
+}

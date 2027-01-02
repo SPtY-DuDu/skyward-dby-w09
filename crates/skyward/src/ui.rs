@@ -3411,6 +3411,10 @@ impl Pages<'_> {
         self.stop_measuring();
         let asked = self.kept && self.request.work == Work::PromptWipeData;
         self.eraser = Some(match keep {
+            Keep::Nothing if !asked && self.cfg.device.codename == "HWDBY" => {
+                self.app.erase_started(true, false, vec![part(Step::Data)]);
+                Eraser::start(wipe::dby_format_data)?
+            }
             Keep::Nothing => factory_reset(&mut self.app, asked && self.request.keep_memtag_mode, asked, None)?,
             Keep::Storage | Keep::Backups => keeping_reset(&mut self.app, keep, systems, asked)?,
         });
