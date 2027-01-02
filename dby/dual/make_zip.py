@@ -2,7 +2,7 @@
 from pathlib import Path
 from zipfile import ZipFile, ZIP_STORED
 import hashlib
-d=Path('out/v76')
+d=Path('out/v77')
 spec={'system':3122057216,'vendor':720900096,'odm':50589696,'hw_product':118784}
 calls=[]
 tmp=d/'DBY76-LineageOS24-v116.zip.part'

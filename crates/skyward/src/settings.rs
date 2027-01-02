@@ -214,12 +214,22 @@ fn with_store<T>(writing: bool, work: impl FnOnce() -> Result<T>) -> Result<T> {
     result
 }
 
-pub(crate) fn dby_select(choice: Option<bool>) -> Result<String> {
-    use anyhow::ensure;
+fn dby_header() -> Result<()> {
     use std::io::Read;
+    let mut header = [0; 56];
+    File::open("/dev/block/by-name/ramdisk")?.read_exact(&mut header)?;
+    anyhow::ensure!(header[48..56] == *b"DBY77-R1", "需要 V77 启动选择器");
+    Ok(())
+}
+
+pub(crate) fn dby_ready() -> Result<u32> {
+    use anyhow::ensure;
     ensure!(dby(), "仅适用于 DBY-W09");
+    dby_header()?;
     let root = Path::new("/data/local/skyward76");
-    let ready = || -> Result<()> {
+    if !mount::is_mount_point(Path::new("/data"))? {
+        skyward_crypto::data::open_without_credential(None)?;
+    }
         let dev = fs::metadata("/dev/block/by-name/userdata")?.rdev();
         ensure!(dev != 0 && mount::is_mount_point(Path::new("/data"))? && fs::metadata("/data")?.dev() == dev, "请先打开内部存储");
         let parent = fs::symlink_metadata("/data/local")?;
@@ -227,33 +237,67 @@ pub(crate) fn dby_select(choice: Option<bool>) -> Result<String> {
         let m = fs::symlink_metadata(root)?;
         ensure!(m.is_dir() && m.dev() == dev && m.uid() == 0 && m.mode() & 0o077 == 0, "副系统目录无效");
         for (file, size) in [("system.img",3122057216u64),("vendor.img",720900096),("odm.img",50589696),
-                             ("hw_product.img",118784),("data.img",12<<30),("cache.img",64<<20),("metadata.img",32<<20)] {
+                             ("hw_product.img",118784),("cache.img",64<<20),("metadata.img",32<<20)] {
             let m = fs::symlink_metadata(root.join(file))?;
             ensure!(m.is_file() && m.uid() == 0 && m.nlink() == 1 && m.dev() == dev && m.len() == size, "{file} 缺失或大小异常");
         }
         ensure!(fs::read(root.join("ready"))? == b"DBY76-L24-v116\n", "安装未完成");
-        let mut header = [0; 2048];
-        File::open("/dev/block/by-name/ramdisk")?.read_exact(&mut header)?;
-        ensure!(header[48..56] == *b"DBY76-R1", "缺少配套 ramdisk");
-        Ok(())
-    };
-    if choice == Some(true) { ready()?; }
-    with_store(choice.is_some(), || {
-        let path = Path::new(PRIVATE).join("boot76");
-        if let Some(second) = choice {
-            if path.try_exists()? { fs::remove_file(&path)?; }
-            if second {
-                let mut f = OpenOptions::new().write(true).mode(0o600).create_new(true).open(&path)?;
-                f.write_all(b"DBY76-L24-v116\n")?;
-                f.sync_all()?;
-            }
-            File::open(PRIVATE)?.sync_all()?;
-        }
-        let next = if path.try_exists()? {
-            let m = fs::symlink_metadata(&path)?;
-            ensure!(m.is_file() && m.len() == 15 && fs::read(&path)? == b"DBY76-L24-v116\n", "选择文件异常，请取消请求");
-            "已请求 LineageOS · 一次"
-        } else { "默认启动 crDroid" };
-        Ok(format!("{next} · {}", ready().map_or_else(|e| format!("副系统未就绪 {e}"), |_| "副系统文件已就绪".into())))
+    let m = fs::symlink_metadata(root.join("data.img"))?;
+    let n = m.len() >> 30;
+    ensure!(m.is_file() && m.uid()==0 && m.nlink()==1 && m.dev()==dev &&
+        (4..=96).contains(&n) && m.len()==n<<30, "Data 镜像异常");
+    Ok(n as u32)
+}
+
+const MARK: &[u8] = b"DBY76-L24-v116\n";
+pub(crate) fn dby_default() -> Result<bool> {
+    with_store(false, || {
+        let p=Path::new(PRIVATE).join("default77");
+        if !p.try_exists()? { return Ok(false); }
+        let m=fs::symlink_metadata(&p)?;
+        anyhow::ensure!(m.is_file() && m.len()==MARK.len() as u64 && fs::read(p)?==MARK,"启动设置异常");
+        Ok(true)
     })
+}
+
+pub(crate) fn dby_set(second:bool, once:bool) -> Result<()> {
+    anyhow::ensure!(dby(),"DBY-W09 only");
+    if second { dby_ready()?; }
+    if once { dby_header()?; }
+    with_store(true, || {
+        let dir=Path::new(PRIVATE);
+        for name in ["boot76","primary77","pending77","next77.tmp"] {
+            let p=dir.join(name);
+            if p.try_exists()? { fs::remove_file(p)?; }
+        }
+        if once || second {
+            let tmp=dir.join("next77.tmp");
+            let mut f=OpenOptions::new().create_new(true).write(true).mode(0o600).open(&tmp)?;
+            f.write_all(MARK)?;
+            f.sync_all()?;
+            let name=if !once {"default77"} else if second {"boot76"} else {"primary77"};
+            fs::rename(tmp,dir.join(name))?;
+        } else if dir.join("default77").try_exists()? {
+            fs::remove_file(dir.join("default77"))?;
+        }
+        File::open(dir)?.sync_all()?;
+        Ok(())
+    })
+}
+
+pub(crate) fn dby_resize(new:u32) -> Result<u32> {
+    let old=dby_ready()?;
+    anyhow::ensure!((4..=96).contains(&new) && old!=new,"容量无变化或超出范围");
+    let level=fs::read_to_string("/sys/class/power_supply/battery/capacity")?;
+    anyhow::ensure!(level.trim().parse::<u32>()? >= 35,"请先充电到 35%");
+    let result=std::process::Command::new("/system/bin/sh")
+        .args(["-c",include_str!("../../../dby/dual/resize.sh"),"resize77"])
+        .args([old.to_string(),new.to_string(),((old as u64)<<30).to_string(),((new as u64)<<30).to_string()])
+        .output()?;
+    if !result.status.success() {
+        eprintln!("DBY resize: {} {}",String::from_utf8_lossy(&result.stdout),String::from_utf8_lossy(&result.stderr));
+        anyhow::bail!("调整未完成，请检查剩余空间、占用和文件系统日志");
+    }
+    anyhow::ensure!(dby_ready()?==new,"容量回读不符");
+    Ok(new)
 }

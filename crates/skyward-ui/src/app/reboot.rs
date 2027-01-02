@@ -114,6 +114,40 @@ mod tests {
     }
 
     #[test]
+    fn dby77_one_shot_and_default_are_independent() {
+        let (f, i) = (fonts(), info());
+        for second in [true, false] {
+            let mut app = App::new(Screen::Reboot, W, H, PPD);
+            app.state.hide_edl = true;
+            app.state.dby_default = Some(!second);
+            assert!(app.frame(&f,&i).hits.iter().any(|h|h.action==Action::DbyOnce(second)));
+            assert!(app.act(Action::DbyOnce(second),0).is_empty());
+            assert_eq!(app.state.dby_default, Some(!second));
+            assert_eq!(swipe(&mut app,&f,&i,Confirm::Reboot),vec![Effect::DbyBoot(second)]);
+            app.act(Action::RebootTarget(0),0);
+            assert_eq!(app.state.dby_once,None);
+        }
+    }
+
+    #[test]
+    fn dby77_capacity_is_limited_and_requires_confirmation() {
+        let (f,i)=(fonts(),info());
+        let mut app=App::new(Screen::DbySystems,W,H,PPD);
+        app.state.hide_edl=true;
+        app.state.dby_size=12;
+        app.state.dby_target=12;
+        assert!(!app.frame(&f,&i).hits.iter().any(|h|h.action==Action::Confirm(Confirm::DbyResize)));
+        for (delta,want) in [(-100,4),(100,96),(-83,13)] {
+            assert!(app.act(Action::DbySize(delta),0).is_empty());
+            assert_eq!(app.state.dby_target,want);
+        }
+        assert!(app.frame(&f,&i).hits.iter().any(|h|h.action==Action::Confirm(Confirm::DbyResize)));
+        assert_eq!(app.act(Action::DbyDefault(true),0),vec![Effect::DbyDefault(true)]);
+        app.state.dby_busy=true;
+        assert!(app.act(Action::DbyDefault(false),0).is_empty());
+    }
+
+    #[test]
     fn hidden_edl_leaves_power_off_at_the_correct_index() {
         let (f, i) = (fonts(), info());
         let mut app = App::new(Screen::Reboot, W, H, PPD);

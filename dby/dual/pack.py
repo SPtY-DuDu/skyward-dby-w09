@@ -3,7 +3,7 @@ from pathlib import Path
 import sys,hashlib,struct,gzip,ctypes as ct,subprocess as sp
 sys.path.insert(0,'dby/mha')
 import pack_recovery_huawei as mha
-d=Path('out/v76')
+d=Path('out/v77')
 avb=[sys.executable,sys.argv[1]]
 key=Path(sys.argv[2])
 b=(d/'source.img').read_bytes()
@@ -24,7 +24,7 @@ n=lib.libdeflate_gzip_compress(ct.c_void_p(c),raw,len(raw),buf,len(buf))
 payload=buf.raw[:n]
 assert gzip.decompress(payload)==raw
 head=bytearray(b[:2048])
-head[48:56]=b'DBY76-R1'
+head[48:56]=b'DBY77-R1'
 le=lambda i:struct.pack('<I',i)
 head[16:20]=le(n)
 head[576:608]=hashlib.sha1(le(0)+payload+le(n)+le(0)).digest().ljust(32,b'\0')
@@ -42,5 +42,5 @@ check={e.name:e.data for e in mha.parse_cpio(gzip.decompress(out[2048:2048+n]))}
 assert check.pop('init.real')==(d/'selector').read_bytes()
 check['init.real']=check.pop('init.dby')
 assert check==old
-image.replace(d/'DBY-W09-v76-ramdisk.img')
+image.replace(d/'DBY-W09-v77-ramdisk.img')
 print(hashlib.sha256(out).hexdigest())

@@ -1,16 +1,16 @@
-# Skyward V76 预发布版 · 华为 MatePad 11（DBY-W09）
+# Skyward V77 预发布版 · 华为 MatePad 11（DBY-W09）
 
-基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V76 是 DBY-W09 的适配版本号。
+基于 [kirklin/skyward v0.7.0](https://github.com/kirklin/skyward/tree/5a2e966b7be83ec82bda3d902cd0c0ef1ebc4f1e)，华为 Recovery 打包方法参考 [xixiaobei-bei/skyward-mha](https://github.com/xixiaobei-bei/skyward-mha)。V77 是 DBY-W09 的适配版本号。
 
-## V76 · 单槽双系统管理（实验性）
+## V77 · 单槽双系统管理（实验性）
 
-[下载 V76 Recovery 和校验文件](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/tag/v76) · [安装条件、构建与回退](DUAL_BOOT.md) · [选择器与安装器源码](dby/dual)
+[下载 V77 Recovery 和校验文件](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/tag/v77) · [安装条件、构建与回退](DUAL_BOOT.md) · [选择器与安装器源码](dby/dual)
 
-在「高级 → 双系统 · DBY-W09」中可以请求仅下次启动 LineageOS 24，之后普通重启默认回到 crDroid 17。两套系统共用 6.18 内核，副系统使用单独的 12 GiB Data 镜像，不使用 DSU。
+在左侧「双系统安装与管理」安装副系统、设置默认启动项或调整 LineageOS 的独立 Data。初始容量 12 GiB，可按 1 GiB 步长在 4–96 GiB 内调整，受文件系统已用空间和宿主剩余空间限制。「重启」页可以只为本次启动选择 crDroid 17 或 LineageOS 24。共用 6.18 内核，无需 DSU。
 
-**单刷 Recovery 只会增加入口。** 双系统还需要与本机正常启动 ramdisk 匹配的选择器和本地生成的安装包。请勿直接把第三方 super 镜像刷到实体分区来安装副系统。公开附件只包含 Recovery 和校验文件。
+**从 V76 升级需同时更新两个 ramdisk。** 已安装的 V76 副系统可以保留，切勿为升级重复安装 ZIP。选择器与安装包须按文档本地构建。清除主 Data 会同时删除副系统。
 
-### 上一版
+[上一版 V76](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/tag/v76)
 
 [下载 V75 镜像](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v75/DBY-W09-Skyward-v0.7.0-MHA-v75-recovery_ramdisk.img) · [SHA-256](https://github.com/SPtY-DuDu/skyward-dby-w09/releases/download/v75/SHA256SUMS) · [全部版本](https://github.com/SPtY-DuDu/skyward-dby-w09/releases) · [编译打包](PORTING.md) · [设备配置](devices/dby-w09-42.toml)
 

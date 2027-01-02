@@ -28,6 +28,9 @@ static L call(L n,L a,L b,L c,L d,L e){
 #define VOL "/dby/vol"
 #define SYS "/dby/sys"
 #define ROOT VOL "/local/skyward76/"
+#define DEFAULT VOL "/recovery/skyward/default77"
+#define PENDING VOL "/recovery/skyward/pending77"
+#define PRIMARY VOL "/recovery/skyward/primary77"
 #define FLAG VOL "/recovery/skyward/boot76"
 #define ID "DBY76-L24-v116\n"
 static const char table[]=
@@ -154,11 +157,17 @@ static int setup(int i){
  int f=open(images[i],(ro?O_RDONLY:O_RDWR)|O_NONBLOCK);
 
  struct stat st;
- if(f<0||S(fstat,f,&st,0,0,0)||(st.st_mode&0170000)!=0100000||st.st_uid||st.st_nlink!=1||(U)st.st_size!=sizes[i])return 0;
+ if(f<0||S(fstat,f,&st,0,0,0)||(st.st_mode&0170000)!=0100000||st.st_uid||st.st_nlink!=1||
+    (i==3 ? ((U)st.st_size<(4UL<<30)||(U)st.st_size>(96UL<<30)||((U)st.st_size% (1UL<<30))) : (U)st.st_size!=sizes[i]))return 0;
  unsigned char b[4];
  if(S(pread64,f,b,4,i==1||i>=5?1024:1080,0)!=4)return 0;
  if(i==1||i>=5){if(!eq((char*)b,"\xe2\xe1\xf5\xe0",4))return 0;}
  else if(b[0]!=0x53||b[1]!=0xef)return 0;
+ if(i==3){
+  unsigned blocks,log;
+  if(S(pread64,f,&blocks,4,1028,0)!=4||S(pread64,f,&log,4,1048,0)!=4||
+     log!=2||(U)blocks*4096!=(U)st.st_size)return 0;
+ }
  if(i==1){
   char t[1124];
   if(S(pread64,f,t,sizeof t,5998040,0)!=sizeof t||!eq(t,expected_vendor,sizeof t))return 0;
@@ -178,11 +187,14 @@ static void choose(void){
  if(S(mount,"sysfs",SYS,"sysfs",MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC,0))return;
  int c=find(SYS "/class/block/sda10/uevent","PARTNAME=cache\n",sizeof("PARTNAME=cache\n")-1);
  if(!volume("ext4",c))goto done;
- int active=marker(FLAG);
-
- if(active){
+ int primary=marker(PRIMARY),once=marker(FLAG),persistent=marker(DEFAULT);
+ int active=!primary&&(once||persistent);
+ if(primary||once||active){
   int root=open(VOL,O_RDONLY|O_DIRECTORY);
-  if(root<0||rm(FLAG)||S(syncfs,root,0,0,0,0))active=0;
+  // Disarm the default during setup. Early failures fall back to crDroid.
+  if(root<0||(once&&rm(FLAG))||(primary&&rm(PRIMARY))||
+     (active&&persistent&&S(renameat,AT,DEFAULT,AT,PENDING,0))||
+     S(syncfs,root,0,0,0,0))active=0;
   if(root>=0)close(root);
  }
  if(S(umount2,VOL,0,0,0,0)) {unmount(VOL);goto done;}
@@ -211,6 +223,13 @@ unmount(VOL);goto done;
  close(fd);
 
 
+ if(persistent){
+  if(!volume("ext4",c))restart();
+  int root=open(VOL,O_RDONLY|O_DIRECTORY);
+  if(root<0||S(renameat,AT,PENDING,AT,DEFAULT,0)||S(syncfs,root,0,0,0,0))restart();
+  close(root);
+  if(S(umount2,VOL,0,0,0,0))restart();
+ }
 done:
 
  unmount(SYS);

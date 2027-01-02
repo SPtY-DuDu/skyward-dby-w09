@@ -128,12 +128,14 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
 /// Label and colour of each swipe-to-confirm control: the filesystem
 /// page's as `s` says what it is to do.
 pub fn confirm_label(which: Confirm, s: &State) -> (&'static str, bool) {
+    if which == Confirm::DbyResize { return ("滑动调整副系统 Data", true); }
     use texts::confirm;
     let (label, danger) = match which {
         Confirm::Filesystem => match s.fs_action {
             FsAction::Repair => (confirm::REPAIR, true),
             FsAction::Remake(_) => (confirm::CHANGE, true),
         },
+        Confirm::DbyResize => unreachable!(),
         Confirm::Reboot => (confirm::REBOOT, false),
         Confirm::Edl => (confirm::ENTER_EDL, true),
         Confirm::Wipe => (confirm::WIPE, true),
@@ -294,6 +296,10 @@ pub fn home_with_active(cx: &Ctx, active: Option<Screen>) -> Frame {
     if let Some(w) = &cx.state.wlan {
         rows.push(Row::new(l.pick(texts::page::WLAN)).icon(BLUE, Icon::Wlan).trail(Trail::Value(fmt::wlan_value(l, w))));
         opens.push(Action::Open(Screen::Wlan));
+    }
+    if cx.state.hide_edl {
+        rows.push(Row::new("双系统安装与管理").icon(PURPLE, Icon::Systems));
+        opens.push(Action::Open(Screen::DbySystems));
     }
     let starts = systems_value(cx);
     if cx.state.offers(Screen::Systems) {
@@ -840,7 +846,7 @@ pub fn reboot(cx: &Ctx) -> Frame {
     let mut y = widgets::section_first(&mut c, t, f, top, l.pick(texts::reboot::TO));
     // Retain original target indices so removing EDL cannot shift Power off.
     let visible = (0..TARGETS.len()).filter(|&k| !s.hide_edl || TARGETS[k] != crate::app::Target::Edl);
-    let rows: Vec<Row> = visible.clone().map(|k| (k, &REBOOT_TARGETS[k]))
+    let mut rows: Vec<Row> = visible.clone().map(|k| (k, &REBOOT_TARGETS[k]))
         .map(|(k, &(title, sub))| {
             let r = Row::new(l.pick(title)).trail(Trail::Check(s.reboot == k));
             match sub {
@@ -849,8 +855,16 @@ pub fn reboot(cx: &Ctx) -> Frame {
             }
         })
         .collect();
+    let mut picks: Vec<Action> = visible.map(Action::RebootTarget).collect();
+    if s.hide_edl {
+        let default = match s.dby_default { Some(true) => "按默认启动 · LineageOS", Some(false) => "按默认启动 · crDroid", None => "按当前启动配置" };
+        rows[0] = Row::new(default).trail(Trail::Check(s.reboot == 0 && s.dby_once.is_none()));
+        for (k, title, second) in [(1, "仅本次 · crDroid", false), (2, "仅本次 · LineageOS", true)] {
+            rows.insert(k, Row::new(title).trail(Trail::Check(s.reboot == 0 && s.dby_once == Some(second))));
+            picks.insert(k, Action::DbyOnce(second));
+        }
+    }
     let targets = widgets::list(&mut c, t, f, y, &rows);
-    let picks: Vec<Action> = visible.map(Action::RebootTarget).collect();
     out.extend(hits(&targets.rows, &picks));
     y = targets.bottom;
     if let Some(slot) = cx.info.slot {
@@ -872,6 +886,11 @@ pub fn reboot(cx: &Ctx) -> Frame {
         y = widgets::notes(&mut c, t, f, y + t.m.card_gap, l.pick(edl::ONCE_THERE), &points);
     }
     let (label, danger) = confirm_label(which, cx.state);
+    let label = match (s.reboot, s.dby_once) {
+        (0, Some(true)) => "滑动启动 LineageOS",
+        (0, Some(false)) => "滑动启动 crDroid",
+        _ => label,
+    };
     let track = widgets::confirm(&mut c, t, f, y + t.m.dp(28.0), label, danger, s.confirm);
     out.push(Hit { rect: track, action: Action::Confirm(which) });
     Frame::new(t, fit(c, t, track.y + track.h), out, l.pick(texts::page::REBOOT), top)
@@ -2389,17 +2408,43 @@ pub fn backup_job(cx: &Ctx) -> Frame {
 mod browser;
 
 fn dby_systems(cx: &Ctx) -> Frame {
-    let (t, f) = (cx.t, cx.f);
-    let mut c = page(cx);
+    let (t, f, s) = (cx.t, cx.f, cx.state);
+    let mut c = long_page(cx);
     let top = t.m.content_top;
-    let y = widgets::paragraph(&mut c, t, f, top, &cx.state.dby_message);
-    let choices = widgets::list(&mut c, t, f, y, &[
-        Row::new("crDroid · 取消副系统请求").icon(BLUE, Icon::Layers),
-        Row::new("LineageOS · 仅下次启动").icon(GREEN, Icon::Layers),
-    ]);
-    let out = hits(&choices.rows, &[Action::DbySelect(false), Action::DbySelect(true)]);
-    widgets::footnote(&mut c, t, f, choices.bottom, "请先打开内部存储，安装 DBY76 副系统包和配套引导。选择后从「重启 → 系统」启动。格式化主 Data 会删除副系统。");
-    Frame::new(t, c, out, "双系统 · 实验功能", top)
+    let mut y = widgets::paragraph(&mut c, t, f, top, &s.dby_message);
+    let mut out = Vec::new();
+    if !s.dby_busy {
+        let setup = widgets::list(&mut c, t, f, y, &[
+            Row::new("安装副系统").icon(GREEN, Icon::Install).subtitle("选择 DBY76-LineageOS24-v116.zip"),
+            Row::new("重启到指定系统").icon(BLUE, Icon::Power).subtitle("只影响本次启动"),
+        ]);
+        out.extend(hits(&setup.rows, &[Action::Open(Screen::Install), Action::Open(Screen::Reboot)]));
+        y = widgets::section(&mut c, t, f, setup.bottom, "默认启动系统");
+        let choices = widgets::list(&mut c, t, f, y, &[
+            Row::new("crDroid").trail(Trail::Check(s.dby_default == Some(false))),
+            Row::new("LineageOS").trail(Trail::Check(s.dby_default == Some(true))),
+        ]);
+        out.extend(hits(&choices.rows, &[Action::DbyDefault(false), Action::DbyDefault(true)]));
+        y = choices.bottom;
+        if s.dby_size != 0 {
+            let title = format!("副系统 Data   {} GiB → {} GiB",s.dby_size,s.dby_target);
+            y = widgets::section(&mut c, t, f, y, &title);
+            let sizes = widgets::list(&mut c, t, f, y, &[
+                Row::new("减少 1 GiB"), Row::new("增加 1 GiB"),
+            ]);
+            out.extend(hits(&sizes.rows, &[Action::DbySize(-1),Action::DbySize(1)]));
+            y = sizes.bottom;
+            if s.dby_size != s.dby_target {
+                let msg = format!("需要至少 {} GiB 主存储可用空间。请保持供电，不要重启。",s.dby_size.max(s.dby_target)+2);
+                y = widgets::paragraph(&mut c,t,f,y,&msg);
+                let track = widgets::confirm(&mut c,t,f,y+t.m.card_gap,"滑动调整副系统 Data",true,s.confirm);
+                out.push(Hit{rect:track,action:Action::Confirm(Confirm::DbyResize)});
+                y = track.y+track.h;
+            }
+        }
+        y = widgets::footnote(&mut c,t,f,y,"清除 Cache 会恢复默认 crDroid。格式化主 Data 会删除副系统。");
+    }
+    Frame::new(t,fit(c,t,y+t.m.card_gap),out,"双系统安装与管理",top)
 }
 
 pub fn advanced(cx: &Ctx) -> Frame {
@@ -2408,7 +2453,6 @@ pub fn advanced(cx: &Ctx) -> Frame {
     let top = t.m.content_top;
     let tools = widgets::list(&mut c, t, f, top, &[
         Row::new(l.pick(texts::page::FILES)).icon(BLUE, Icon::Folder),
-        Row::new("双系统 · DBY-W09").icon(GREEN, Icon::Layers),
         Row::new("网页浏览 · HTTPS").icon(BLUE, Icon::Layers),
         Row::new(l.pick(texts::page::TERMINAL)).icon(SLATE, Icon::Terminal),
         Row::new(l.pick(texts::page::RELABEL)).icon(PURPLE, Icon::Shield),
@@ -2418,7 +2462,6 @@ pub fn advanced(cx: &Ctx) -> Frame {
     ]);
     let out = hits(&tools.rows, &[
         Action::Open(Screen::Files),
-        Action::Open(Screen::DbySystems),
         Action::Open(Screen::Browser),
         Action::Open(Screen::Terminal),
         Action::Open(Screen::Relabel),

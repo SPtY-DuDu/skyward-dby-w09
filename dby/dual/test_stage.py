@@ -24,7 +24,7 @@ static L simulate(const char*, L,L,L,L,L);
 '''
 s=prefix+s[s.index('#define open('):s.index('__attribute__((used,noreturn))')]
 s+=r'''
-static int test, consumed, writes, mapped, reboots;
+static int moves, test, consumed, writes, mapped, reboots;
 static jmp_buf env;
 #define OP(x) (!strcmp(name,#x))
 static L simulate(const char *name,L a,L b,L c,L d,L e){
@@ -33,7 +33,9 @@ static L simulate(const char *name,L a,L b,L c,L d,L e){
   if(!strcmp(p,SYS "/class/misc/device-mapper/dev"))return 31;
   if(!strcmp(p,"/dby/dm"))return 32;
   if(!strcmp(p,"/init.android"))return 30;
-  if(!strcmp(p,FLAG))return test==0?-1:1;
+  if(!strcmp(p,PRIMARY))return test==12?1:-1;
+  if(!strcmp(p,DEFAULT))return test>=11&&test<=13?1:-1;
+  if(!strcmp(p,FLAG))return test==0||(test>=11&&test<=13)?-1:1;
   if(!strcmp(p,FSTAB)){assert(consumed&&mapped==7);return 2;}
   if(!strcmp(p,ROOT "ready"))return test==3?-1:3;
   if(!strcmp(p,SYS "/class/block/sda10/uevent"))return 4;
@@ -53,10 +55,12 @@ static L simulate(const char *name,L a,L b,L c,L d,L e){
   const char *p=a==4?"MAJOR=8\nMINOR=10\nPARTNAME=cache\n":a==5?"MAJOR=259\nMINOR=29\nPARTNAME=userdata\n":ID;
   memcpy((void*)b,p,strlen(p));return strlen(p);
  }
+ if(OP(renameat)){moves++;consumed=1;return test==13?-1:0;}
  if(OP(unlinkat)&&!strcmp((const char*)b,FLAG)){if(test==2)return -1;consumed++;return 0;}
  if(OP(newfstatat)){struct stat *st=(void*)c;st->st_mode=0040700;st->st_uid=0;return 0;}
- if(OP(fstat)){struct stat *st=(void*)b;st->st_mode=0100600;st->st_uid=0;st->st_nlink=1;st->st_size=sizes[a-10]-(test==4&&a==13);return 0;}
+ if(OP(fstat)){struct stat *st=(void*)b;st->st_mode=0100600;st->st_uid=0;st->st_nlink=1;st->st_size=(a==13&&test>=14?16UL<<30:sizes[a-10])-(test==4&&a==13);return 0;}
  if(OP(pread64)){
+  if(a==13&&(d==1028||d==1048)){*(unsigned*)b=d==1048?2:(test==14?16:12)*262144;return 4;}
   if(a==30){assert(d==47655&&c==17);memcpy((void*)b,"fstab/compatible",17);return test==8?-1:17;}
   if(c==1124){memcpy((void*)b,expected_vendor,c);if(test==5)((char*)b)[0]=0;}
   else memcpy((void*)b,d==1024?"\xe2\xe1\xf5\xe0":"\x53\xef\0\0",4);
@@ -83,18 +87,20 @@ static L simulate(const char *name,L a,L b,L c,L d,L e){
  return 0;
 }
 int main(void){
- for(test=0;test<11;test++){
-  consumed=writes=mapped=reboots=0;
+ for(test=0;test<16;test++){
+  moves=consumed=writes=mapped=reboots=0;
   if(!setjmp(env))choose();
-  assert(writes==(test==1||test==8));
-  assert(reboots==((test>=4&&test<=6)||test>=8));
+  assert(writes==(test==1||test==8||test==11||test==14));
+  assert(reboots==((test>=4&&test<=6)||(test>=8&&test<=10)||test==15));
+  if(test==11)assert(moves==2);
+  if(test==12||test==13)assert(!mapped);
   if(test==1)assert(mapped==7&&consumed==1);
   if(test==0||test==2||test==3||test==7)assert(!mapped);
  }
- puts("11 selector scenarios passed");
+ puts("16 selector scenarios passed");
 }
 '''
-with tempfile.TemporaryDirectory(dir='out/v76') as tmp:
+with tempfile.TemporaryDirectory(dir='out/v77') as tmp:
  p=Path(tmp)/'simulate'
- subprocess.run(['gcc','-Iout/v76','-x','c','-','-o',str(p)],input=s.encode(),check=True)
+ subprocess.run(['gcc','-Iout/v77','-x','c','-','-o',str(p)],input=s.encode(),check=True)
  subprocess.run([str(p)],check=True)

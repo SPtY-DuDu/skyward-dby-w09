@@ -6,6 +6,7 @@ impl App {
     /// Carry out a tapped control.
     pub(super) fn act(&mut self, action: Action, now: u64) -> Vec<Effect> {
         let l = self.state.lang;
+        if self.state.dby_busy { return vec![]; }
         match action {
             Action::Open(s) => {
                 if s == Screen::Search && self.screen() == Screen::Home && !self.split_active() {
@@ -109,6 +110,7 @@ impl App {
                 if i >= TARGETS.len() || (self.state.hide_edl && TARGETS[i] == Target::Edl) {
                     return vec![];
                 }
+                self.state.dby_once = None;
                 self.state.reboot = i;
                 // What emergency download does stands above its control,
                 // which the page eases on to where the screen cannot hold
@@ -611,7 +613,16 @@ impl App {
                 self.refresh();
             }
             // Asking takes a network, which the WLAN page joins.
-            Action::DbySelect(second) => return vec![Effect::DbySelect(Some(second))],
+            Action::DbyDefault(second) => return vec![Effect::DbyDefault(second)],
+            Action::DbyOnce(second) => {
+                self.state.reboot = 0;
+                self.state.dby_once = Some(second);
+                self.refresh();
+            }
+            Action::DbySize(delta) => {
+                self.state.dby_target = self.state.dby_target.saturating_add_signed(delta).clamp(4,96);
+                self.refresh();
+            }
             Action::Web(cmd) => self.browse(cmd),
             Action::CheckUpdate => {
                 if !self.state.online() {
@@ -880,10 +891,23 @@ impl App {
             // Each of the reboot page's two controls restarts only to what
             // the page showed with it: a knob slid while the choice moved
             // between emergency download and the rest restarts nothing.
+            Confirm::DbyResize => {
+                if self.screen() == Screen::DbySystems && !self.state.dby_busy && self.state.dby_size != 0 && self.state.dby_target != self.state.dby_size {
+                    fx.push(Effect::DbyResize(self.state.dby_target));
+                }
+            }
             Confirm::Reboot | Confirm::Edl => {
                 let target = TARGETS[self.state.reboot];
                 if !(self.state.hide_edl && target == Target::Edl) && reboot_confirm(target) == which {
-                    fx.push(Effect::Reboot(target));
+                    if target == Target::System && self.state.hide_edl {
+                        if let Some(second) = self.state.dby_once {
+                            fx.push(Effect::DbyBoot(second));
+                        } else {
+                            fx.push(Effect::Reboot(target));
+                        }
+                    } else {
+                        fx.push(Effect::Reboot(target));
+                    }
                 }
             }
             Confirm::Wipe => {

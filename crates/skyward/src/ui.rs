@@ -1427,6 +1427,7 @@ struct Pages<'a> {
     rescue_erasing: bool,
     /// Opening the data partition, or a user's own files in it, under way,
     /// and the users whose own files are still closed once it is open.
+    resizer: Option<std::thread::JoinHandle<Result<u32>>>,
     decryptor: Option<Decryptor>,
     closed: Vec<Closed>,
     /// Work on whole partitions under way.
@@ -1756,6 +1757,7 @@ impl<'a> Pages<'a> {
             inspector: None,
             erase_leaves: false,
             rescue_erasing: false,
+            resizer: None,
             decryptor: None,
             closed: Vec::new(),
             part_worker: None,
@@ -1999,6 +2001,19 @@ impl<'a> Pages<'a> {
     /// of the on-screen keyboard held down types again and again, and the
     /// status bar's clock drawn again as its minute turns.
     fn tick(&mut self, now: u64) -> Result<()> {
+        if self.resizer.as_ref().is_some_and(|h| h.is_finished()) {
+            let result = self.resizer.take().unwrap().join().unwrap_or_else(|_| Err(anyhow::anyhow!("调整中断")));
+            self.app.state.dby_busy = false;
+            self.app.state.dby_message = match result {
+                Ok(size) => {
+                    self.app.state.dby_size = size;
+                    self.app.state.dby_target = size;
+                    format!("已完成 · LineageOS Data {size} GiB")
+                }
+                Err(e) => format!("{e:#}"),
+            };
+            self.app.refresh();
+        }
         self.app.poll_web();
         let effects = self.app.tick(now);
         self.carry_out(effects, now)?;
@@ -3065,6 +3080,10 @@ impl Pages<'_> {
     /// Do what a page asks for, and give what the pages ask for in answer
     /// to it.
     fn effect(&mut self, fx: Effect, now: u64) -> Result<Vec<Effect>> {
+        if self.resizer.is_some() {
+            self.app.report("正在调整 Data，请等待", now);
+            return Ok(vec![]);
+        }
         let cfg = self.cfg;
         match fx {
             // Leaving is the user's answer to whatever the request
@@ -3253,9 +3272,39 @@ impl Pages<'_> {
                 wlan_worker(&self.wlan)?.send(wlan::Command::Join { ssid, name, security, password: password.0, hidden })
             }
             Effect::LeaveWlan => wlan_worker(&self.wlan)?.send(wlan::Command::Leave),
-            Effect::DbySelect(choice) => {
-                self.app.state.dby_message = settings::dby_select(choice)
-                    .unwrap_or_else(|e| format!("无法确认切换结果，请重新检查 · {e:#}"));
+            Effect::DbyStatus => {
+                self.app.state.dby_default = settings::dby_default().ok();
+                if self.app.screen() == Screen::DbySystems {
+                    let size = settings::dby_ready();
+                    self.app.state.dby_size = *size.as_ref().unwrap_or(&0);
+                    self.app.state.dby_target = self.app.state.dby_size;
+                    self.app.state.dby_message = match size {
+                        Ok(n) => format!("LineageOS 24 · 独立 Data {n} GiB"),
+                        Err(e) => format!("副系统未就绪 · {e}"),
+                    };
+                }
+                self.app.refresh();
+            }
+            Effect::DbyDefault(second) => {
+                self.app.state.dby_message = match settings::dby_set(second,false) {
+                    Ok(()) => if second {"默认启动 LineageOS"} else {"默认启动 crDroid"}.to_string(),
+                    Err(e) => format!("设置失败 · {e:#}"),
+                };
+                self.app.state.dby_default = settings::dby_default().ok();
+                self.app.refresh();
+            }
+            Effect::DbyBoot(second) => {
+                if let Err(e)=settings::dby_set(second,true) {
+                    self.app.report(&format!("无法启动 · {e}"),now);
+                } else {
+                    self.done_with_request()?;
+                    power(Target::System)?;
+                }
+            }
+            Effect::DbyResize(n) => {
+                self.resizer = Some(std::thread::Builder::new().name("dby-resize".into()).spawn(move || settings::dby_resize(n))?);
+                self.app.state.dby_busy = true;
+                self.app.state.dby_message = format!("正在复制、调整并校验 Data → {n} GiB，请勿重启或断电。");
                 self.app.refresh();
             }
             Effect::CheckUpdate => self.check_update()?,

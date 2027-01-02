@@ -9,6 +9,7 @@ pub(super) fn sidebar_section(screen: Screen, of_restore: bool) -> Option<Screen
         Screen::About | Screen::Specs | Screen::License | Screen::FontLicense => Some(Screen::About),
         Screen::Update => Some(Screen::Update),
         Screen::Slot => Some(Screen::Slot),
+        Screen::DbySystems => Some(Screen::DbySystems),
         Screen::Systems => Some(Screen::Systems),
         Screen::Wlan | Screen::WlanPassword | Screen::WlanNetwork | Screen::WlanAdd => Some(Screen::Wlan),
         Screen::Install | Screen::Choose(_) | Screen::Installing => Some(Screen::Install),
@@ -26,7 +27,6 @@ pub(super) fn sidebar_section(screen: Screen, of_restore: bool) -> Option<Screen
         | Screen::TextDetails
         | Screen::Unsaved
         | Screen::Rename
-        | Screen::DbySystems
         | Screen::Browser
         | Screen::NewFolder
         | Screen::NewFile
@@ -614,6 +614,26 @@ mod tests {
         let fr = app.frame(&f, &i);
         assert!(!fr.back);
         assert_eq!(fr.canvas.w, TW - crate::theme::sidebar_width(TW, TPPD));
+    }
+
+    #[test]
+    fn dby77_sidebar_opens_installer_and_management() {
+        let (f,i) = (fonts(),info());
+        let mut app=App::new(Screen::Home,TW,TH,TPPD);
+        app.state.hide_edl=true;
+        let mut out=Canvas::new(TW,TH);
+        app.compose(&mut out,&f,&i,"12:00",0);
+        let (x,y)=app.split.as_ref().unwrap().frame.as_ref().unwrap().hits.iter()
+            .find(|h|h.action==Action::Open(Screen::DbySystems)).unwrap().rect.centre();
+        app.touch(Touch::Down(0,x,y),&f,0);
+        let fx=app.touch(Touch::Up(0),&f,0);
+        assert!(fx.contains(&Effect::DbyStatus));
+        assert_eq!(app.screen(),Screen::DbySystems);
+        assert_eq!(app.sidebar_active(),Some(Screen::DbySystems));
+        let frame=app.frame(&f,&i);
+        for target in [Screen::Install,Screen::Reboot] {
+            assert!(frame.hits.iter().any(|h|h.action==Action::Open(target)));
+        }
     }
 
     #[test]

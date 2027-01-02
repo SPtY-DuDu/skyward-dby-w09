@@ -1,6 +1,6 @@
 from pathlib import Path
 import hashlib,sys,struct,json
-p=Path('out/v76')
+p=Path('out/v77')
 src=p/'compare'
 def vendor():
  orig=(src/'fstab.qcom').read_bytes()

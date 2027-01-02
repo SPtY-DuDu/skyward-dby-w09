@@ -165,6 +165,11 @@ pub struct State {
     pub search: Line,
     pub browser: Browser,
     pub dby_message: String,
+    pub dby_once: Option<bool>,
+    pub dby_default: Option<bool>,
+    pub dby_size: u32,
+    pub dby_target: u32,
+    pub dby_busy: bool,
     /// The on-screen keyboard's layer.
     pub layer: Layer,
     /// The keys of the on-screen keyboard fingers hold down, and the choice
@@ -350,6 +355,11 @@ impl Default for State {
             search: Line::default(),
             browser: Browser::default(),
             dby_message: String::new(),
+            dby_once: None,
+            dby_default: None,
+            dby_size: 0,
+            dby_target: 0,
+            dby_busy: false,
             layer: Layer::Letters,
             held: Vec::new(),
             files: Folder::new("/"),

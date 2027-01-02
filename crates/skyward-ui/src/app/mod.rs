@@ -234,6 +234,7 @@ pub enum Screen {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Confirm {
+    DbyResize,
     Reboot,
     /// Restart to emergency download, which the reboot page asks for apart
     /// from every other place it restarts to.
@@ -278,7 +279,9 @@ pub enum Confirm {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     Web(Web),
-    DbySelect(bool),
+    DbyDefault(bool),
+    DbyOnce(bool),
+    DbySize(i32),
     Open(Screen),
     /// Leave the decrypt page for the page it was opened from; the page
     /// the recovery started on, for the home page without keeping it
@@ -548,7 +551,10 @@ pub enum HapticScene {
 /// Work the runtime carries out on the UI's behalf.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
-    DbySelect(Option<bool>),
+    DbyStatus,
+    DbyDefault(bool),
+    DbyBoot(bool),
+    DbyResize(u32),
     Reboot(Target),
     /// A short tap of the vibration motor.
     Haptic,

@@ -89,6 +89,7 @@ impl App {
     /// In the file manager, back climbs a folder until it reaches the root,
     /// and in a place, until it reaches the place's top.
     pub(super) fn back(&mut self, now: u64) -> Vec<Effect> {
+        if self.state.dby_busy { return vec![]; }
         let mut fx = Vec::new();
         if self.split_active() && self.stack.len() <= 2 {
             if self.screen() == Screen::Search {
@@ -391,6 +392,10 @@ impl App {
         match s {
             Screen::Mount => vec![Effect::ReadMounts],
             Screen::Filesystems => vec![Effect::ReadFilesystems],
+            Screen::Reboot if self.state.hide_edl => {
+                self.state.dby_once = None;
+                vec![Effect::ReadSlots, Effect::DbyStatus]
+            }
             Screen::Slot | Screen::Reboot => vec![Effect::ReadSlots],
             Screen::Systems => vec![Effect::ReadSystems],
             Screen::Restore => vec![self.find_backups()],
@@ -405,7 +410,7 @@ impl App {
             Screen::Logs => vec![Effect::ReadLogSources],
             Screen::Files => vec![Effect::ReadDir(self.state.files.path.clone())],
             Screen::Choose(place) if self.state.place_open(place) => vec![Effect::ReadPlace(place, self.state.folder(s).path.clone())],
-            Screen::DbySystems => vec![Effect::DbySelect(None)],
+            Screen::DbySystems => vec![Effect::DbyStatus],
             Screen::Search => {
                 self.state.search.clear();
                 self.state.layer = Layer::Letters;
